@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { PALM_COLOR, boneColor } from './bonePalette';
 
 /**
@@ -359,7 +360,7 @@ export function buildGlove(
   // Die drei Striche hängen **am** Netz und nicht darin: sie haben ihre eigene
   // Farbe, und der Stoff hat nur eine. Am Netz und nicht an der Hand, damit
   // sie mitgehen und mitverschwinden, wo immer der Handschuh landet.
-  for (const stripe of buildSeams(material, palmScale)) mesh.add(stripe);
+  mesh.add(buildSeams(material, palmScale));
   // Gebunden in Ruhelage, im Raum der Hand: die Knochen stehen dort, wo sie
   // gebaut sind, und die Bindematrix ist die Ruhe — das Netz selbst hängt an
   // derselben Hand wie die Knochen, und im angehängten Modus rechnet three.js
@@ -405,9 +406,15 @@ function palmAt(z: number, scale = 1): PalmRing {
   return scaledRing(PALM[PALM.length - 1]!, scale);
 }
 
-/** Die drei Abnäher als dünne Schnüre auf dem Handrücken. */
-function buildSeams(cloth: THREE.Material, scale = 1): THREE.Mesh[] {
-  const stripes: THREE.Mesh[] = [];
+/**
+ * Die drei Abnäher als dünne Schnüre auf dem Handrücken — **ein** Netz.
+ *
+ * Drei Schnüre, ein Material: Als drei Netze waren das drei Zeichenaufrufe je
+ * Hand und Auge, in jeder Welt, solange man die Brille trägt (Dezember 2026,
+ * gezählt in Haunting: 6 der 116 Aufrufe je Auge). Zusammengelegt ist es einer.
+ */
+function buildSeams(cloth: THREE.Material, scale = 1): THREE.Mesh {
+  const stripes: THREE.BufferGeometry[] = [];
   const radius = SEAM_RADIUS * scale;
   for (const lane of [-1, 0, 1]) {
     const points: THREE.Vector3[] = [];
@@ -422,12 +429,11 @@ function buildSeams(cloth: THREE.Material, scale = 1): THREE.Mesh[] {
       points.push(new THREE.Vector3(x, y + radius * 0.6, z));
     }
     const curve = new THREE.CatmullRomCurve3(points);
-    const stripe = new THREE.Mesh(
-      new THREE.TubeGeometry(curve, SEAM_STEPS * 3, radius, 6, false),
-      seams(cloth),
-    );
-    stripe.name = 'glove-seam';
-    stripes.push(stripe);
+    stripes.push(new THREE.TubeGeometry(curve, SEAM_STEPS * 3, radius, 6, false));
   }
-  return stripes;
+  const merged = mergeGeometries(stripes, false) ?? stripes[0]!;
+  if (merged !== stripes[0]) for (const one of stripes) one.dispose();
+  const seam = new THREE.Mesh(merged, seams(cloth));
+  seam.name = 'glove-seam';
+  return seam;
 }
