@@ -512,32 +512,56 @@ export function label(
   color = SHIP.cyan,
 ): THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> {
   const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = Math.max(64, Math.round((768 * height) / width));
-  const ctx = canvas.getContext('2d')!;
-  ctx.fillStyle = '#101f31';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.fillStyle = `#${color.toString(16).padStart(6, '0')}`;
-  ctx.fillRect(0, 0, 7, canvas.height);
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  const lines = text.split('\n');
-  lines.forEach((line, i) => {
-    ctx.font = `${i === 0 ? 800 : 600} ${Math.min(52, canvas.height / (lines.length + 0.65))}px system-ui`;
-    ctx.fillStyle = i === 0 ? '#f3fbff' : `#${color.toString(16).padStart(6, '0')}`;
-    ctx.fillText(
-      line,
-      canvas.width / 2,
-      canvas.height * ((i + 0.5) / lines.length),
-      canvas.width - 40,
-    );
-  });
+  canvas.width = LABEL_PX;
+  canvas.height = labelHeight(width, height);
+  paintLabel(canvas.getContext('2d')!, 0, 0, canvas.width, canvas.height, text, color);
   const texture = new THREE.CanvasTexture(canvas);
   texture.colorSpace = THREE.SRGBColorSpace;
   return new THREE.Mesh(
     new THREE.PlaneGeometry(width, height),
     new THREE.MeshBasicMaterial({ map: texture, toneMapped: false }),
   );
+}
+
+/** Wie breit ein Schild gemalt wird, in Bildpunkten. */
+export const LABEL_PX = 768;
+
+/** Wie hoch ein Schild von `width` × `height` Metern gemalt wird, in Bildpunkten. */
+export function labelHeight(width: number, height: number): number {
+  return Math.max(64, Math.round((LABEL_PX * height) / width));
+}
+
+/**
+ * **Ein Schild malen** — in ein Rechteck einer Leinwand, damit sich mehrere
+ * Schilder eine Textur teilen können (`signAtlas.ts`).
+ */
+export function paintLabel(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  text: string,
+  color = SHIP.cyan,
+): void {
+  const tone = `#${color.toString(16).padStart(6, '0')}`;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x, y, w, h);
+  ctx.clip();
+  ctx.fillStyle = '#101f31';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = tone;
+  ctx.fillRect(x, y, 7, h);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const lines = text.split('\n');
+  lines.forEach((line, i) => {
+    ctx.font = `${i === 0 ? 800 : 600} ${Math.min(52, h / (lines.length + 0.65))}px system-ui`;
+    ctx.fillStyle = i === 0 ? '#f3fbff' : tone;
+    ctx.fillText(line, x + w / 2, y + h * ((i + 0.5) / lines.length), w - 40);
+  });
+  ctx.restore();
 }
 
 /** Smooth bevel normals keep the creature's boots, armour and joints off the cube grid. */

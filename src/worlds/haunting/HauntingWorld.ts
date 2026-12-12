@@ -1,3 +1,4 @@
+import { SignAtlas } from './signAtlas';
 import { lampBook as sceneLamps } from '../../core/lamps/lampBook';
 import { cellKey } from '../nav/cellGrid';
 import { stationFixtureCells } from './map/stationCells';
@@ -61,14 +62,7 @@ import {
 import { housePlan } from './plan';
 import { flickerLevel, freshSpook } from './haunt';
 import { fitView, homeView, pannedView, zoomedView, type ArchiveView } from './archiveView';
-import {
-  buildShip,
-  buildCorridorBeacons,
-  label,
-  roomAccent,
-  SHIP,
-  type StationBeacon,
-} from './shipArt';
+import { buildShip, buildCorridorBeacons, roomAccent, SHIP, type StationBeacon } from './shipArt';
 import { StationWalls, wallRun, type StationFeature, type WallRun } from './world3d/stationWalls';
 import {
   buttonPressed,
@@ -589,6 +583,8 @@ export class HauntingWorld extends FurnishedWorld {
   private monsterParts: THREE.Object3D[] = [];
   /** Die Bürostühle vor den Rechnern, je Farbplatz — dort sitzt, wer Platz nimmt. */
   private readonly chairAnchors = new Map<CommandDesk['station'], THREE.Object3D>();
+  /** Die Schilder der Zentrale als ein Netz (`signAtlas.ts`), sobald sie gemalt sind. */
+  private signBoard: SignAtlas | null = null;
   /** Die Schilder der Zentrale und was zuletzt darauf gemalt wurde (`refreshSigns`). */
   private readonly commandSigns: Array<{
     id: string;
@@ -602,7 +598,6 @@ export class HauntingWorld extends FurnishedWorld {
     tilt: number;
     /** Wie breit es ist (m). */
     width: number;
-    mesh: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial> | null;
     text: string;
   }> = [];
   private signClock = 0;
@@ -5452,7 +5447,7 @@ export class HauntingWorld extends FurnishedWorld {
     tilt = 0,
     width = SIGN_WIDTH,
   ): void {
-    this.commandSigns.push({ id, x, y, z, yaw, colour, tilt, width, mesh: null, text: '' });
+    this.commandSigns.push({ id, x, y, z, yaw, colour, tilt, width, text: '' });
   }
 
   /** Was auf den Schildern steht — je Schild zwei Zeilen. */
@@ -5496,23 +5491,23 @@ export class HauntingWorld extends FurnishedWorld {
     if (!now && this.signClock > 0) return;
     this.signClock = 0.5;
     const texts = this.commandSignTexts();
-    for (const sign of this.commandSigns) {
-      const text = texts.get(sign.id) ?? '';
-      if (text === sign.text && sign.mesh) continue;
-      sign.text = text;
-      if (sign.mesh) {
-        sign.mesh.removeFromParent();
-        sign.mesh.geometry.dispose();
-        sign.mesh.material.map?.dispose();
-        sign.mesh.material.dispose();
-      }
-      const mesh = label(text, sign.width, sign.width * SIGN_ASPECT, sign.colour);
-      mesh.position.set(sign.x, sign.y, sign.z);
-      mesh.rotation.set(-sign.tilt, sign.yaw, 0, 'YXZ');
-      mesh.name = `command-sign-${sign.id}`;
-      this.vanRig.add(mesh);
-      sign.mesh = mesh;
+    // Alle Schilder sind **ein** Netz auf einer Leinwand (`signAtlas.ts`) —
+    // gebaut beim ersten Malen, nachdem die Zentrale ihre Schilder kennt.
+    let board = this.signBoard;
+    if (!board) {
+      if (this.commandSigns.length === 0) return;
+      board = new SignAtlas(
+        this.commandSigns.map((sign) => ({ ...sign, height: sign.width * SIGN_ASPECT })),
+      );
+      this.vanRig.add(board.mesh);
+      this.signBoard = board;
     }
+    this.commandSigns.forEach((sign, i) => {
+      const text = texts.get(sign.id) ?? '';
+      if (text === sign.text) return;
+      sign.text = text;
+      board.paint(i, text, sign.colour);
+    });
   }
 
   /**
@@ -5618,6 +5613,8 @@ export class HauntingWorld extends FurnishedWorld {
     this.monsterParts = [];
     this.chairAnchors.clear();
     this.commandSigns.length = 0;
+    this.signBoard?.dispose();
+    this.signBoard = null;
   }
 
   /** Der Anzug hängt am Ständer — oder nicht, weil ihn jemand trägt. */

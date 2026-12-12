@@ -75,6 +75,8 @@ Vorgehen für das nächste Mal. Die Einzelheiten je Runde stehen in
 | Figuren in einem Netz | `core/figureMerge.mergeFigureParts` (`loadKaykitFigure(…, { merge: true })` für NPCs und Haunting-Figuren, nicht für den Avatar) | 6 → 1 je Figur; Haunting 300 → 232 |
 | Räume hinter Wänden ausblenden | `HauntingWorld.cullRoomArt`, `showRoom` | |
 | Portalsichten nur im Ausschnitt | `portal/portalView.ts`, `PortalRenderer.measure/prepareView` (siehe unten) | Haunting mit zwei Portalen 1 258 → 356, beide im Blick 1 460 → 570 (ohne Portal 232) |
+| Handschuh-Nähte ein Netz | `core/gloveMesh.buildSeams` (drei Röhren, `mergeGeometries`) | 3 → 1 je Hand und Auge, in jeder Welt; Haunting 232 → 224 |
+| Schilder der Zentrale auf einer Leinwand | `haunting/signAtlas.ts` (ein Feld je Schild, nur das geänderte Feld wird neu gemalt) | 11 → 1 je Auge; Zentrale in der Brille 122 → 104 (mit den Nähten) |
 
 **Rechnung je Bild (CPU)**
 
