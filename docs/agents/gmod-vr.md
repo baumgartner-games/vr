@@ -241,6 +241,26 @@ es fühlt sich direkt an; Hände, Laufen und Spielgeschehen hängen ≈ 45 ms na
 | `native/gmod-vr/quest-nachstellen.py` | Quest nachstellen, Zahlen und H.264-Mitschnitt |
 | `native/mac-host/Sources/bgvr-host/GmodSource.swift` | Bildquelle `gmod`: Posen weiterreichen, Fenster aufnehmen, Streifen lesen, Augen dazu |
 
+## Schärfe: 3840 × 1920 auf einem virtuellen Bildschirm (13.12.2026)
+
+Mit 1920 × 960 (960² je Auge bei 110°, ≈ 9 Pixel je Grad) war es in der Brille „viel zu pixelig“.
+Das Fenster ist jetzt **3840 × 1920** (1920² je Auge, ≈ 17 Pixel je Grad). macOS begrenzt ein
+Fenster aber auf seinen Bildschirm (hier ein 4K-Monitor, skaliert auf 1920 × 1080 Punkte — und
+nach Modus-Wechseln meldete er zeitweise nur noch 1080p). Darum startet `spiel-starten.sh` bei
+`BREITE` > 1920 zuerst `virtueller-bildschirm` (CGVirtualDisplay, private API wie BetterDisplay):
+ein unsichtbarer Bildschirm 3840 × 2160 bei **90 Hz**, als Hauptbildschirm, solange Garry's Mod läuft
+(danach verschwindet er, der Monitor wird wieder Hauptbildschirm). Das Spiel startet dort; der Host
+nimmt in Punkten auf (`pointsOnly`) und mit 90 Bildern/s (`fps` im Profil). Größe kommt aus dem Profil
+(`umgebung`: `BREITE`/`HOEHE` in `native/mac-host/spiele.json`).
+
+Gemessen (echte Quest, `d1_trainstation_02`): Spiel 150 Bilder/s, an der Quest 84 je s,
+HEVC (Dienst mit `--hevc`) Kodieren 13 ms, Pose → eingereicht ≈ 57 ms (vorher 1920 × 960: 45 ms).
+H.264 bei 3840: mit Niedrig-Latenz-Ratensteuerung kommt **kein** Bild (stumm), ohne sie 22–27 ms
+Kodieren. HEVC mit Niedrig-Latenz: Spiel fällt auf 31 Bilder/s — nicht benutzen.
+
+Falle beim Prüfen: `spiel-starten.sh` sucht das Spiel per `pgrep -x gmod` — nicht `pgrep -f` mit dem
+App-Pfad, das trifft auch Shells, in deren Befehl der Pfad steht („Garry's Mod läuft schon“).
+
 ## Schuss aus dem Lauf
 
 Kugeln starten an der **Mündung der Waffe in der Hand**, nicht am Auge der Figur.
