@@ -28,9 +28,17 @@ final class InputMapper {
   private(set) var steer: Float = 0
   private(set) var steerMode = "stick"
 
-  init(profile: InputProfile, isGameFront: @escaping () -> Bool) {
+  /// Wo das Bild des Spiels auf dem Mac liegt (globale Punkte, oben links 0,0) — für den Zeiger.
+  private let screenRect: () -> CGRect?
+  private var mouseDown: Set<CGMouseButton> = []
+  private var mousePos: CGPoint?
+  private var lastTickNs: UInt64 = 0
+  private var wheelRest: Float = 0
+
+  init(profile: InputProfile, isGameFront: @escaping () -> Bool, screenRect: @escaping () -> CGRect? = { nil }) {
     self.profile = profile
     self.isGameFront = isGameFront
+    self.screenRect = screenRect
   }
 
   static var trusted: Bool { AXIsProcessTrusted() }
@@ -52,7 +60,7 @@ final class InputMapper {
   func stop() {
     timer?.cancel()
     timer = nil
-    queue.sync { self.apply([]) }
+    queue.sync { self.apply([]); self.applyMouse([]) }
   }
 
   func onPose(_ pose: PoseIn) {
@@ -119,9 +127,22 @@ final class InputMapper {
 
   private func tick() {
     var want: Set<CGKeyCode> = []
-    defer { apply(want) }
+    var wantMouse: Set<CGMouseButton> = []
+    let now = monoNs()
+    let dt = lastTickNs == 0 ? 0.005 : min(0.05, Double(now - lastTickNs) / 1e9)
+    lastTickNs = now
+    defer {
+      apply(want)
+      applyMouse(wantMouse)
+    }
     // Keine Pose seit 0,3 s (Brille ab, Netz weg) oder Spiel nicht vorne: alles loslassen.
     guard let p = latest, monoNs() - latestAt < 300_000_000, isGameFront() else { return }
+    // Maus: erst dorthin, dann drücken (Klick landet, wo man zeigt).
+    if let hand = profile.zeiger, profile.zeigerNur.map({ value($0, p) > 0.5 }) ?? true {
+      point(hand == "links" ? 0 : 1, p)
+    }
+    if let stick = profile.mausStick { relative(stick, p, dt) }
+    if let from = profile.rad { wheel(value(from, p), dt) }
     let phase = (Double(monoNs() - startNs) / 1e9).truncatingRemainder(dividingBy: period) / period
     func axis(_ v: Float, _ rule: AxisRule) {
       let on = rule.puls ?? true ? pulse(v, phase) : abs(v) > 0.5
@@ -138,8 +159,77 @@ final class InputMapper {
       axis(value(from, p), rule)
     }
     for (button, key) in profile.knoepfe ?? [:] where value(button, p) > 0.5 {
-      if let k = KeyNames.code(key) { want.insert(k) }
+      if let m = KeyNames.mouse(key) { wantMouse.insert(m) } else if let k = KeyNames.code(key) { want.insert(k) }
     }
+  }
+
+  // MARK: - Maus
+
+  private func point(_ hand: Int, _ p: PoseIn) {
+    let u = p.pointer[hand * 2], v = p.pointer[hand * 2 + 1]
+    guard u >= 0, v >= 0, let r = screenRect(), r.width > 0 else { return }
+    let at = CGPoint(x: r.minX + CGFloat(u) * r.width, y: r.minY + CGFloat(v) * r.height)
+    if let last = mousePos, abs(last.x - at.x) < 0.5, abs(last.y - at.y) < 0.5 { return }
+    let dx = mousePos.map { at.x - $0.x } ?? 0, dy = mousePos.map { at.y - $0.y } ?? 0
+    mousePos = at
+    moveMouse(to: at, dx: dx, dy: dy)
+  }
+
+  private func relative(_ stick: String, _ p: PoseIn, _ dt: Double) {
+    var x = value(stick + ".x", p), y = -value(stick + ".y", p)
+    // Totzone, dann quadratisch: feines Zielen, schnelles Drehen.
+    let mag = sqrtf(x * x + y * y)
+    guard mag > 0.15 else { return }
+    let k = powf((mag - 0.15) / 0.85, 2) / mag
+    x *= k
+    y *= k
+    let speed = Double(profile.mausTempo ?? 900)
+    let dx = CGFloat(Double(x) * speed * dt), dy = CGFloat(Double(y) * speed * dt)
+    let cur = CGEvent(source: nil)?.location ?? .zero
+    var at = CGPoint(x: cur.x + dx, y: cur.y + dy)
+    if let r = screenRect() {  // im Fenster bleiben, falls das Spiel die Maus nicht fängt
+      at.x = min(max(at.x, r.minX + 1), r.maxX - 1)
+      at.y = min(max(at.y, r.minY + 1), r.maxY - 1)
+    }
+    moveMouse(to: at, dx: dx, dy: dy)
+  }
+
+  private func wheel(_ v: Float, _ dt: Double) {
+    guard abs(v) > 0.2 else { wheelRest = 0; return }
+    wheelRest += v * Float(dt) * 12  // bis zu 12 Rasten je Sekunde
+    let n = Int32(wheelRest)
+    guard n != 0 else { return }
+    wheelRest -= Float(n)
+    CGEvent(scrollWheelEvent2Source: source, units: .line, wheelCount: 1, wheel1: n, wheel2: 0, wheel3: 0)?
+      .post(tap: .cghidEventTap)
+  }
+
+  private func moveMouse(to at: CGPoint, dx: CGFloat, dy: CGFloat) {
+    let type: CGEventType = mouseDown.contains(.left) ? .leftMouseDragged
+      : mouseDown.contains(.right) ? .rightMouseDragged : .mouseMoved
+    guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: .left)
+    else { return }
+    e.setIntegerValueField(.mouseEventDeltaX, value: Int64(dx.rounded()))
+    e.setIntegerValueField(.mouseEventDeltaY, value: Int64(dy.rounded()))
+    e.post(tap: .cghidEventTap)
+  }
+
+  private func applyMouse(_ want: Set<CGMouseButton>) {
+    guard want != mouseDown else { return }
+    let at = CGEvent(source: nil)?.location ?? .zero
+    for b in mouseDown.subtracting(want) { postMouse(b, down: false, at: at) }
+    for b in want.subtracting(mouseDown) { postMouse(b, down: true, at: at) }
+    mouseDown = want
+  }
+
+  private func postMouse(_ b: CGMouseButton, down: Bool, at: CGPoint) {
+    let type: CGEventType
+    switch b {
+    case .left: type = down ? .leftMouseDown : .leftMouseUp
+    case .right: type = down ? .rightMouseDown : .rightMouseUp
+    default: type = down ? .otherMouseDown : .otherMouseUp
+    }
+    CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: b)?.post(tap: .cghidEventTap)
   }
 
   private func apply(_ want: Set<CGKeyCode>) {
@@ -164,6 +254,15 @@ enum KeyNames {
     "f5": 96, "f6": 97, "f7": 98, "f8": 100, "f9": 101, "f10": 109, "f11": 103, "f12": 111,
     "pos1": 115, "bildhoch": 116, "entf": 117, "ende": 119, "bildrunter": 121,
     "links": 123, "rechts": 124, "runter": 125, "hoch": 126,
+    "-": 27, "=": 24, "[": 33, "]": 30, ";": 41, "'": 39, ",": 43, ".": 47, "/": 44, "`": 50, "\\": 42,
   ]
   static func code(_ name: String) -> CGKeyCode? { table[name.lowercased()] }
+  static func mouse(_ name: String) -> CGMouseButton? {
+    switch name.lowercased() {
+    case "maus.links": return .left
+    case "maus.rechts": return .right
+    case "maus.mitte": return .center
+    default: return nil
+    }
+  }
 }

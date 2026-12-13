@@ -17,13 +17,16 @@ final class GameRunner {
 
   /// Prozesse, deren **Programmpfad** `pattern` enthält. Nicht die ganze Kommandozeile (`pgrep -f`):
   /// die träfe auch jede Shell, in deren Befehl der Pfad vorkommt — und `pkill` beendete sie mit.
+  /// Prozesse, deren Programmpfad `pattern` enthält. Echter Pfad über proc_pidpath — `ps -o comm`
+  /// zeigt bei Spielen, die sich mit relativem Pfad starten (Terraria, SMAPI), nur „./Terraria.bin.osx“.
   static func pids(_ pattern: String) -> [pid_t] {
-    let out = run("/bin/ps", ["-axo", "pid=,comm="]).out
     let me = getpid()
-    return out.split(separator: "\n").compactMap { line in
-      let t = line.trimmingCharacters(in: .whitespaces)
-      guard let space = t.firstIndex(of: " "), let pid = pid_t(t[..<space]), pid != me else { return nil }
-      return t[space...].contains(pattern) ? pid : nil
+    var list = [pid_t](repeating: 0, count: 4096)
+    let n = Int(proc_listallpids(&list, Int32(list.count * MemoryLayout<pid_t>.size)))
+    var buf = [CChar](repeating: 0, count: 4096)
+    return list.prefix(max(0, n)).filter { pid in
+      guard pid > 0, pid != me, proc_pidpath(pid, &buf, UInt32(buf.count)) > 0 else { return false }
+      return String(cString: buf).contains(pattern)
     }
   }
 
@@ -79,6 +82,20 @@ final class GameRunner {
         p.standardError = FileHandle.standardError
         try? p.run()
         self.launcher = p
+      } else if let id = next.steam, let rel = next.direkt, let dir = Steam.folder(id) {
+        let exe = dir.appendingPathComponent(rel)
+        print("[spiele] \(next.titel): direkt \(rel) \((next.argumente ?? []).joined(separator: " "))")
+        let p = Process()
+        p.executableURL = exe
+        p.arguments = next.argumente ?? []
+        p.currentDirectoryURL = exe.deletingLastPathComponent()
+        var env = ProcessInfo.processInfo.environment
+        env["SteamAppId"] = String(id)
+        env["SteamGameId"] = String(id)
+        p.environment = env.merging(next.umgebung ?? [:]) { $1 }
+        p.standardOutput = FileHandle.nullDevice
+        p.standardError = FileHandle.nullDevice
+        do { try p.run() } catch { print("[spiele] \(next.titel) startet nicht: \(error)") }
       } else if let id = next.steam {
         print("[spiele] \(next.titel): steam -applaunch \(id) \((next.argumente ?? []).joined(separator: " "))")
         GameRunner.run(Steam.client, ["-applaunch", String(id)] + (next.argumente ?? []), wait: false)

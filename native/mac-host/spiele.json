@@ -32,7 +32,68 @@
         "links.menue": "esc"
       }
     },
-    "keine": {}
+    "keine": {},
+    "stardew": {
+      "beschreibung": "Stardew Valley: Laserzeiger rechts = Maus, linker Stick laufen",
+      "zeiger": "rechts",
+      "rad": "rechts.stick.y",
+      "achsen": [
+        {
+          "von": "links.stick.x",
+          "minus": "a",
+          "plus": "d",
+          "puls": false
+        },
+        {
+          "von": "links.stick.y",
+          "minus": "s",
+          "plus": "w",
+          "puls": false
+        }
+      ],
+      "knoepfe": {
+        "rechts.abzug": "maus.links",
+        "rechts.griff": "maus.rechts",
+        "rechts.a": "x",
+        "rechts.b": "e",
+        "links.x": "c",
+        "links.y": "m",
+        "links.griff": "tab",
+        "links.abzug": "shift",
+        "links.menue": "esc",
+        "rechts.stickdruck": "f"
+      }
+    },
+    "terraria": {
+      "beschreibung": "Terraria: Laserzeiger rechts = Maus, linker Stick laufen/klettern, A springen",
+      "zeiger": "rechts",
+      "rad": "rechts.stick.y",
+      "achsen": [
+        {
+          "von": "links.stick.x",
+          "minus": "a",
+          "plus": "d",
+          "puls": false
+        },
+        {
+          "von": "links.stick.y",
+          "minus": "s",
+          "plus": "w",
+          "puls": false
+        }
+      ],
+      "knoepfe": {
+        "rechts.abzug": "maus.links",
+        "rechts.griff": "maus.rechts",
+        "rechts.a": "space",
+        "rechts.b": "esc",
+        "links.x": "h",
+        "links.y": "e",
+        "links.griff": "m",
+        "links.abzug": "ctrl",
+        "links.menue": "esc"
+      }
+    }
   },
   "spiele": [
     {
@@ -139,6 +200,40 @@
         "abstand": 2.0,
         "radius": 2.6,
         "hoehe": -0.1
+      }
+    },
+    {
+      "id": "stardew",
+      "titel": "Stardew Valley",
+      "hinweis": "Zeigen = Maus · Abzug Klick · Griff Aktion · Stick links laufen · B Menü",
+      "steam": 413150,
+      "quelle": "window",
+      "fenster": "Stardew Valley",
+      "prozess": "Stardew Valley/Contents/MacOS",
+      "eingabe": "stardew",
+      "fps": 60,
+      "leinwand": {
+        "breite": 3.4,
+        "abstand": 2.0,
+        "radius": 3.0,
+        "hoehe": -0.15
+      }
+    },
+    {
+      "id": "terraria",
+      "titel": "Terraria",
+      "hinweis": "Zeigen = Maus · Abzug Klick · Griff Benutzen · A springen · B Inventar",
+      "steam": 105600,
+      "quelle": "window",
+      "fenster": "Terraria",
+      "prozess": "Terraria.app/Contents/MacOS",
+      "eingabe": "terraria",
+      "fps": 60,
+      "leinwand": {
+        "breite": 3.4,
+        "abstand": 2.0,
+        "radius": 3.0,
+        "hoehe": -0.15
       }
     },
     {

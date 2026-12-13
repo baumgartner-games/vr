@@ -58,6 +58,8 @@ struct PoseIn {
   var eyes: [EyeView]
   var hands: [Hand]
   var wantKey: Bool
+  /// Strahl links/rechts auf die Leinwand: u, v (0…1, links oben 0,0), −1 = daneben (ältere Quest-App: −1).
+  var pointer: [Float] = [-1, -1, -1, -1]
   /// Mac-Uhr (ns), als die Pose ankam.
   var macRxNs: UInt64 = 0
 }
@@ -133,9 +135,11 @@ func parsePose(_ r0: ByteReader, flags: UInt16) -> PoseIn? {
     _ = r.u16()
     hands.append(Hand(valid: valid, aim: r.floats(7), buttons: r.floats(7), axes: r.floats(4)))
   }
-  return PoseIn(
+  var pose = PoseIn(
     seq: seq, questSendNs: send, questDisplayNs: display, predictMs: predict, head: head,
     angVel: w, linVel: v, ipd: ipd, eyes: eyes, hands: hands, wantKey: flags & 1 != 0)
+  if r.remaining >= 16 { pose.pointer = r.floats(4) }
+  return pose
 }
 
 /// Was in den Kopf jedes Videopakets eines Bildes gehört.

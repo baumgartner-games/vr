@@ -21,7 +21,10 @@ struct GameProfile: Codable {
   var steam: Int?
   /// Weitere Steam-Apps, die installiert sein müssen (Karten aus HL2/CS:S).
   var zusatz: [Int]?
-  /// Startargumente für `steam_osx -applaunch <steam> …`.
+  /// Statt `-applaunch`: dieses Programm im Spielordner direkt starten (Pfad relativ zum Ordner,
+  /// mit SteamAppId in der Umgebung) — umgeht Startprogramme (Paradox, Larian, 2K).
+  var direkt: String?
+  /// Startargumente für `steam_osx -applaunch <steam> …` bzw. für `direkt`.
   var argumente: [String]?
   /// Statt Steam direkt: ein Skript im Repository (Pfad relativ zur Wurzel) mit Argumenten.
   var skript: [String]?
@@ -55,8 +58,20 @@ struct InputProfile: Codable {
   var lenken: AxisRule?
   /// Achsen (Abzüge, Sticks) → Tasten, mit Pulsweite oder als Schwelle.
   var achsen: [AxisRule]?
-  /// Knöpfe → Tasten, z. B. "rechts.a": "enter".
+  /// Knöpfe → Tasten, z. B. "rechts.a": "enter". Auch Maustasten: "maus.links", "maus.rechts",
+  /// "maus.mitte".
   var knoepfe: [String: String]?
+  /// Laserzeiger: der Strahl dieser Hand ("rechts"/"links") auf die Leinwand setzt die Maus dorthin.
+  var zeiger: String?
+  /// Zeiger nur, solange dieser Knopf gedrückt ist (z. B. "rechts.a" — beim Fahren dreht die Maus sonst
+  /// die Kamera); derselbe Knopf als "maus.links" ergibt Zeigen-und-Drücken.
+  var zeigerNur: String?
+  /// Stick als Maus (relativ, für Kamera/Umsehen): "rechts.stick" bzw. "links.stick".
+  var mausStick: String?
+  /// Bildpunkte je Sekunde bei vollem Ausschlag (Vorgabe 900).
+  var mausTempo: Float?
+  /// Mausrad aus einer Achse, z. B. "rechts.stick.y" (oben = hoch rollen).
+  var rad: String?
   /// Lenkwinkel für vollen Einschlag (Lenkrad/Neigung), Grad.
   var vollerEinschlag: Float?
 }
@@ -99,6 +114,19 @@ enum Steam {
   }
 
   /// Ganz installiert (StateFlags mit Bit 4 = „voll installiert“)?
+  /// Ordner des Spiels (steamapps/common/<installdir>), nil = nicht gefunden.
+  static func folder(_ appId: Int) -> URL? {
+    for lib in libraries() {
+      let acf = lib.appendingPathComponent("appmanifest_\(appId).acf")
+      guard let text = try? String(contentsOf: acf, encoding: .utf8),
+        let line = text.split(separator: "\n").first(where: { $0.contains("\"installdir\"") })
+      else { continue }
+      let parts = line.split(separator: "\"")
+      if parts.count >= 4 { return lib.appendingPathComponent("common").appendingPathComponent(String(parts[3])) }
+    }
+    return nil
+  }
+
   static func installed(_ appId: Int) -> Bool {
     for lib in libraries() {
       let acf = lib.appendingPathComponent("appmanifest_\(appId).acf")

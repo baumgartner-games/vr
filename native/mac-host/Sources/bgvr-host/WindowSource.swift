@@ -88,6 +88,7 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
     let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
     if display {
       guard let screen = content.displays.first else { return false }
+      screenRect = screen.frame
       return try await capture(filter: SCContentFilter(display: screen, excludingWindows: []),
         width: Double(screen.width), height: Double(screen.height), label: "Bildschirm")
     }
@@ -104,6 +105,7 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
       return false
     }
     current = (window.windowID, window.frame.size)
+    screenRect = window.frame
     return try await capture(filter: SCContentFilter(desktopIndependentWindow: window),
       width: window.frame.width, height: window.frame.height,
       label: "\(window.owningApplication?.applicationName ?? "?") — \(window.title ?? "")")
@@ -116,6 +118,8 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
   /// Das aufgenommene Fenster und seine Größe — wechselt das Spiel sein Fenster (Startfenster →
   /// Spiel, andere Auflösung), wird neu aufgenommen.
   private var current: (CGWindowID, CGSize)?
+  /// Wo das aufgenommene Bild auf dem Mac liegt (globale Punkte) — für den Laserzeiger.
+  private(set) var screenRect: CGRect?
   private var watching = false
 
   private func watch() {
@@ -132,6 +136,7 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
               || (w.owningApplication?.applicationName ?? "").lowercased().contains(self.match))
         }
         let best = WindowSource.best(candidates)
+        if let b = best, b.windowID == self.current?.0 { self.screenRect = b.frame }  // verschoben
         let changed = best.map { b in self.current.map { $0.0 != b.windowID || $0.1 != b.frame.size } ?? true } ?? false
         if changed || (self.stream == nil && best != nil) {
           print("[fenster] Fenster hat sich geändert — nehme neu auf")

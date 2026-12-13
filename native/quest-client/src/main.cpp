@@ -178,6 +178,12 @@ struct App {
   bool menuReady = false;
   bool cursorVisible = false;
   XrPosef cursorPose{};
+  // Zeiger auf der Leinwand eines Spiels (u, v je Hand, −1 = daneben) und der Punkt dazu.
+  float pointer[4] = {-1, -1, -1, -1};
+  bool pointerVisible = false;
+  XrPosef pointerPose{};
+  float videoAspect = 16.f / 9;
+  bool videoFlat = false;
 };
 
 // Die Tafel des Menüs: im LOCAL-Raum (Kopf beim Start bzw. nach dem Neu-Ausrichten), 1,4 m vor einem.
@@ -692,6 +698,52 @@ static float rowHeight() {
   return std::min(78.f, float(kMenuH - kMenuTop - 70) / n);
 }
 
+/// Strahl eines Controllers (im LOCAL-Raum) auf die Leinwand eines Spiels (flach oder gebogen,
+/// genau wie sie gezeichnet wird): u, v (0…1, links oben 0,0) und der Trefferpunkt; false = daneben.
+static bool hitCanvas(const XrPosef& aim, float& u, float& v, XrPosef& at) {
+  const auto& q = aim.orientation;
+  float vx = 0, vy = 0, vz = -1;
+  float tx = 2 * (q.y * vz - q.z * vy), ty = 2 * (q.z * vx - q.x * vz), tz = 2 * (q.x * vy - q.y * vx);
+  float dx = vx + q.w * tx + (q.y * tz - q.z * ty);
+  float dy = vy + q.w * ty + (q.z * tx - q.x * tz);
+  float dz = vz + q.w * tz + (q.x * ty - q.y * tx);
+  const auto& o = aim.position;
+  float aspect = std::max(0.2f, g.videoAspect);
+  if (g.hasCylinder && g.canvasRadius > 0.5f) {
+    float R = g.canvasRadius, cz = R - g.canvasDist;
+    float a = std::min(3.f, g.canvasW / R), H = R * a / aspect;
+    // |(o + t d − c)_xz| = R, vom Inneren aus: die größere Lösung.
+    float px = o.x, pz = o.z - cz;
+    float A = dx * dx + dz * dz, B = 2 * (px * dx + pz * dz), C = px * px + pz * pz - R * R;
+    float disc = B * B - 4 * A * C;
+    if (A < 1e-6f || disc < 0) return false;
+    float t = (-B + sqrtf(disc)) / (2 * A);
+    if (t < 0) return false;
+    float x = px + dx * t, z = pz + dz * t, y = o.y + dy * t;
+    float ang = atan2f(x, -z);
+    u = ang / a + 0.5f;
+    v = 0.5f - (y - g.canvasHeight) / H;
+    if (u < 0 || u > 1 || v < 0 || v > 1) return false;
+    // Punkt etwas vor der Leinwand, zum Kopf gedreht wie die Leinwand an dieser Stelle.
+    float k = (R - 0.01f) / R;
+    at.position = {x * k, y, z * k + cz};
+    float half = -ang / 2;
+    at.orientation = {0, sinf(half), 0, cosf(half)};
+    return true;
+  }
+  float w = g.canvasW, H = w / aspect;
+  if (dz > -0.05f) return false;
+  float t = (-g.canvasDist - o.z) / dz;
+  if (t < 0) return false;
+  float x = o.x + dx * t, y = o.y + dy * t;
+  u = x / w + 0.5f;
+  v = 0.5f - (y - g.canvasHeight) / H;
+  if (u < 0 || u > 1 || v < 0 || v > 1) return false;
+  at.position = {x, y, -g.canvasDist + 0.01f};
+  at.orientation = {0, 0, 0, 1};
+  return true;
+}
+
 /// Strahl eines Controllers (im LOCAL-Raum) auf die Tafel: Zeile, -1 (Tafel, keine Zeile) oder
 /// -2 (daneben), und wo er trifft.
 static int hitMenu(const XrPosef& aim, XrPosef& at) {
@@ -913,6 +965,24 @@ static void sendPose(XrTime displayTime, const XrView* views) {
       menuButton(b.currentState);
     }
   }
+  // Zeiger auf der Leinwand (nur flache Spiele mit Menü; im LOCAL-Raum, in dem die Leinwand steht).
+  g.pointerVisible = false;
+  for (int i = 1; i >= 0; i--) {
+    p.pointer[i * 2] = p.pointer[i * 2 + 1] = -1;
+    if (!g.videoFlat || !g.menuKnown || menuVisible()) continue;
+    XrSpaceLocation hl{XR_TYPE_SPACE_LOCATION};
+    xrLocateSpace(g.aimSpace[i], g.local, displayTime, &hl);
+    if (!(hl.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) continue;
+    float u, v;
+    XrPosef at;
+    if (!hitCanvas(hl.pose, u, v, at)) continue;
+    p.pointer[i * 2] = u;
+    p.pointer[i * 2 + 1] = v;
+    if (i == 1 || !g.pointerVisible) {
+      if (!g.pointerVisible) g.pointerPose = at;
+      g.pointerVisible = true;
+    }
+  }
   // Menü-Knopf kurz gedrückt: ein kurzer Puls als Knopf 2 der linken Hand (das Spiel bekommt z. B. Esc).
   p.hands[0].buttons[2] = nowNs() < g.menuTapUntil ? 1.f : 0.f;
   bool both = p.hands[0].buttons[3] > 0.5f && p.hands[1].buttons[3] > 0.5f;
@@ -1047,6 +1117,7 @@ static void frame() {
   if (showVideo && fs.shouldRender) {
     const auto& h = g.shown.head;
     bool flip = h.flags & wire::kFlipY;
+    g.videoFlat = h.flags & wire::kFlat;
     if (h.flags & wire::kFlat) {
       makeChain(g.quad, h.width, h.height);
       drawInto(g.quad, 0, 1, flip);
@@ -1056,6 +1127,7 @@ static void frame() {
       quad.subImage.imageRect = {{0, 0}, {g.quad.w, g.quad.h}};
       quad.pose.orientation.w = 1;
       float aspect = float(h.width) / std::max<int>(1, h.height);
+      g.videoAspect = aspect;
       if (g.menuKnown && g.hasCylinder && g.canvasRadius > 0.5f) {
         // Leicht gebogene Leinwand, fest im Raum: Mittelpunkt des Zylinders so weit vor dem Kopf,
         // dass die Leinwand `canvasDist` entfernt steht.
@@ -1092,6 +1164,17 @@ static void frame() {
     }
   }
   XrCompositionLayerQuad menuQuad{XR_TYPE_COMPOSITION_LAYER_QUAD}, cursorQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+  XrCompositionLayerQuad pointerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+  // Punkt, wo der Controller auf die Leinwand zeigt — sofort, die Maus des Spiels folgt mit dem Video.
+  if (showVideo && fs.shouldRender && g.pointerVisible && g.menuReady && !menuVisible()) {
+    pointerQuad.space = g.local;
+    pointerQuad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+    pointerQuad.subImage.swapchain = g.cursorChain.handle;
+    pointerQuad.subImage.imageRect = {{0, 0}, {8, 8}};
+    pointerQuad.pose = g.pointerPose;
+    pointerQuad.size = {0.018f, 0.018f};
+    layers.push_back((XrCompositionLayerBaseHeader*)&pointerQuad);
+  }
   if (menuVisible() && g.menuReady && fs.shouldRender) {
     menuQuad.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
     menuQuad.space = g.local;

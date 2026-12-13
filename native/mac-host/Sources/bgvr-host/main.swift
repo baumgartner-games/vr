@@ -258,7 +258,8 @@ final class HostLoop {
       source = nil
     }
     if let profile = profiles?.input(for: p), let runner {
-      let mapper = InputMapper(profile: profile) { runner.gameFront }
+      let window = source as? WindowSource
+      let mapper = InputMapper(profile: profile, isGameFront: { runner.gameFront }, screenRect: { window?.screenRect })
       mapper.start()
       input = mapper
     }
