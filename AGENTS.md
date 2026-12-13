@@ -243,6 +243,8 @@ Stichpunkten).
 
 - **[Stardew als Diorama](docs/agents/stardew-vr.md)** — Prototyp: ein SMAPI-Mod im laufenden Stardew Valley am Mac (`native/stardew-vr-mod/`) zeichnet Boden, Aufsteller und Figuren mit dem Spiel selbst in Atlanten und schickt sie per HTTP/WebSocket; `stardew.html` baut daraus einen Modelltisch oder eine Welt in Kopfhöhe, der Quest-Stick läuft über `Game1.inputSimulator`. Keine Spielgrafiken ins Repository.
   Darin: Was es ist · Starten (Mac, Quest am Kabel, WLAN-Weg) · Der Mod · Die Seite · Messwerte · Grenzen · Was wo liegt.
+- **[Garry's Mod in der Quest](docs/agents/gmod-vr.md)** — Prototyp: Garry's Mod (Zweig `x86-64`, Rosetta) rendert am Mac beide Augen selbst (`native/gmod-vr/`: binäres Modul `gmcl_bgvr` für UDP, Lua-Addon), mit Half-Life-2- und CS:S-Karten; der native Mac-Host (`--source=gmod`) nimmt das Fenster auf, liest die Posennummer aus einem Pixelstreifen und schickt das Bild mit der Renderpose an die native Quest-App. Steuerung mit Sticks, Zielen mit der rechten Hand. Keine Spieldateien ins Repository.
+  Darin: Was es ist · Steuerung · Installieren (Beta-Zweig, Mikrofon-Dialog) · Starten · Messwerte · Grenzen · Was wo liegt.
 
 ### Die Seiten neben dem Spiel
 

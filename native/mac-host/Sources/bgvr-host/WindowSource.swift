@@ -45,7 +45,18 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
     }
   }
 
-  private func open() async throws {
+  /// Fenster neu suchen (das Spiel wurde neu gestartet, das alte Fenster gibt es nicht mehr).
+  func reopen() {
+    Task {
+      if let old = self.stream {
+        self.stream = nil
+        try? await old.stopCapture()
+      }
+      try? await self.open(quiet: true)
+    }
+  }
+
+  private func open(quiet: Bool = false) async throws {
     let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
     let candidates = content.windows.filter { w in
       w.frame.width > 100
@@ -53,6 +64,7 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
           || (w.owningApplication?.applicationName ?? "").lowercased().contains(match))
     }
     guard let window = candidates.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else {
+      if quiet { return }
       print("[fenster] kein Fenster passt zu „\(match)“. Vorhanden:")
       try await WindowSource.list()
       return

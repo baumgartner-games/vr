@@ -28,8 +28,17 @@ protocol FrameSource: AnyObject {
   var busy: Bool { get }
   /// Bildgröße (beide Augen nebeneinander bzw. das Fenster), 0 solange unbekannt.
   var size: (Int, Int) { get }
+  /// Bilder ohne Pose (flacher Bildschirm in der Quest)? Vorgabe: wer nicht nach Pose rendert.
+  var flat: Bool { get }
   func start(deliver: @escaping (SourceFrame) -> Void) throws
   func render(_ pose: PoseIn)
+  /// Jede ankommende Pose, auch wenn die Quelle nicht auf Anfrage rendert (Garry's Mod liest sie selbst).
+  func onPose(_ pose: PoseIn, raw: Data)
+}
+
+extension FrameSource {
+  var flat: Bool { !poseDriven }
+  func onPose(_ pose: PoseIn, raw: Data) {}
 }
 
 /// Pixelpuffer, die VideoToolbox und Metal ohne Kopie teilen.

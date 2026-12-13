@@ -25,3 +25,6 @@ native/stardew-vr-mod/obj/
 native/quest-pwa/build/
 *.keystore
 *.jks
+
+# Garry's Mod in VR: Build-Ausgaben und geholte Header nie einchecken.
+native/gmod-vr/build/
