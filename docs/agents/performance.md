@@ -166,6 +166,115 @@ zeichnen, sondern das Bild des letzten Bildes zeigen (wie Valve); Portale über
 einer Entfernung nur jedes zweite Bild; ein Stencil-Weg ohne Renderziele (spart
 Speicher und Auflösungswechsel, ist aber ein großer Umbau).
 
+## Als App verpackt (Dezember 2026)
+
+Gefragt: _„die aktuelle Web-App als native Quest-App bauen (mit OTA später über
+GitHub), ob das einen Unterschied macht von den fps aktuell."_
+
+**Gebaut: eine Trusted Web Activity** (`native/quest-pwa/`), so wie Meta PWAs
+für die Quest verpackt (`@meta-quest/bubblewrap-cli` 1.24.1, hier ohne
+Rückfragen über `bubblewrap-core` in `generate.mjs`). Die APK enthält keinen
+Spielcode: Sie öffnet `https://baumgartner-games.github.io/vr/` im Quest
+Browser als eigenes Fenster mit eigenem Symbol, ohne Adressleiste.
+
+**Welche Engine?** Auf der Quest gemessen: In der App meldet die Seite
+`OculusBrowser/157 … Chrome/157`, `display-mode: standalone`, `navigator.xr`
+vorhanden. Es ist also **derselbe Chromium des Quest Browsers**, dieselbe
+WebXR-Umsetzung, dieselben Renderer (WebGL, WebGPU mit Multiview) — nur ohne
+Tabs und Browser-Rahmen. Mehr fps sind davon nicht zu erwarten: Die Bildzeit
+entsteht in Seite, GPU-Prozess und Compositor, und die sind in beiden Fällen
+dieselben Prozesse (`com.oculus.browser:privileged_process0`,
+`:sandboxed_process0`). Die App selbst (`de.baumgartner.vr.app`) ist nur ein
+Starter-Prozess daneben. Einzige Messung bisher, ohne VR (Tracking fehlte,
+siehe unten): `am start` bis Haunting geladen 8,9 s (kalt, App und Browser vorher beendet);
+gesehen habe ich das App-Fenster nicht, der Tracking-Dialog lag davor.
+
+**Gemessen** (Quest 3, `adb logcat -s VrApi`, Ablauf wie
+`tools/perf-haunting-vr.mjs` über CDP, Skripte siehe unten):
+
+| Szene | Renderer | Browser | App |
+| --- | --- | --- | --- |
+| Haunting, vor dem ersten Schrank | WebGL | _aussteh._ | _aussteh._ |
+| Haunting, vor dem ersten Schrank | WebGPU (Multiview) | _aussteh._ | _aussteh._ |
+| Orbitwerk, Startpunkt | WebGL | _aussteh._ | _aussteh._ |
+| Orbitwerk, Startpunkt | WebGPU (Multiview) | _aussteh._ | _aussteh._ |
+
+Am 13.12.2026 abends ging es nicht weiter: Die Brille lag im dunklen Zimmer,
+das Raum-Tracking fand nichts (`Tracking: Too few stereo matches`), und
+**ohne Tracking verweigern Browser _und_ App die VR-Sitzung**
+(`isSessionSupported('immersive-vr')` → `false`, `requestSession` →
+`NotSupportedError`); der Dialog „Position im Raum wird gesucht" kam nach jedem
+Wegtippen beim nächsten Start wieder. Die native Fernbild-App lief unter
+denselben Umständen, weil sie kein 6DoF verlangt — WebXR verlangt es. Zum
+Nachholen: Licht an, dann die Tabelle mit den Skripten füllen.
+
+**Andere Wege, bewertet:**
+
+- **Eigene Android-Hülle mit WebView**: Das Android-WebView hat kein WebXR
+  (Chromium baut es dort nicht ein, Meta führt WebXR-Apps nur über Quest
+  Browser und PWA/TWA); eine Hülle wäre ein 2D-Fenster ohne VR. Nicht gebaut
+  und auf der Brille nicht eigens geprüft — die TWA ist genau die Hülle, die
+  WebXR behält.
+- **GeckoView/Wolvic**: Wolvic bringt WebXR über OpenXR mit, als eingebettete
+  Engine aber ein eigener Browser-Bau (Gecko, ~100 MB), ohne WebGPU und mit
+  einem WebXR-Weg, der auf der Quest nicht schneller ist als Metas eigener.
+  Viel Aufwand für eine vermutlich langsamere Engine. Nicht gebaut.
+- **Echte Portierung** (three.js → Unity/Godot/OpenXR in C++): Das wäre der
+  einzige Weg zu mehr fps. Was es bringen würde: kein JavaScript je Bild (heute
+  4–8 ms `render()` plus Matrizenlauf und Spiel-Logik), Zeichenaufrufe zu einem
+  Bruchteil der heutigen ~0,03 ms, Multiview, feste Foveation und
+  Application SpaceWarp (Bilder mit halber Rate rechnen, die Brille rechnet
+  die Zwischenbilder) ab Werk. Bei Haunting realistisch 90–120 fps statt
+  60–67 (Multiview). Der Preis: alles neu — Welten, Netz, Menü, Werkzeugseite,
+  und das Spielen im Browser ohne Installation fiele weg oder liefe doppelt.
+
+**Bauen, installieren, aktualisieren**
+
+```
+native/quest-pwa/build.sh                         # → native/quest-pwa/build/bgvr-app.apk
+ANDROID_SERIAL=<Seriennummer> native/quest-pwa/build.sh install
+adb shell am start -a android.intent.action.VIEW -d "'https://baumgartner-games.github.io/vr/?world=haunting#haunting'" de.baumgartner.vr.app
+```
+
+Braucht dasselbe wie die Fernbild-App (Java 17, Android-SDK in
+`~/Library/Android/sdk`), dazu Node; Gradle kommt über den Wrapper und holt
+fehlende SDK-Teile (Build-Tools 35, Platform 32) selbst. Signiert wird mit
+`~/.android/debug.keystore`; Schlüssel liegen nie im Repository
+(`.gitignore`: `*.keystore`, `*.jks`, `native/quest-pwa/build/`). In der
+Brille steht die App unter _Unbekannte Quellen_ als „BG VR".
+
+- **Updates kommen von selbst**: Die App lädt immer die Seite von GitHub Pages,
+  jeder Deploy ist zugleich das Update (mit denselben Regeln für den Service
+  Worker wie im Browser, siehe [Deployment](deployment.md)). Das „OTA über
+  GitHub" ist damit schon erfüllt, ohne Update-Mechanismus in der APK.
+- **Neu bauen** nur, wenn sich Name, Symbol, Paket oder Modus ändern; dann
+  `PWA_VERSION_CODE` hochzählen (`PWA_VERSION_CODE=2 native/quest-pwa/build.sh`)
+  und mit demselben Schlüssel signieren, sonst lässt sich nicht drüber
+  installieren.
+- **Ohne Adressleiste auch auf anderen Geräten** und für den Modus
+  `immersive` (`PWA_MODE=immersive`: startet direkt in VR, dafür muss die Seite
+  beim Laden selbst `requestSession` rufen) verlangt Meta eine
+  Digital-Asset-Links-Datei an der Wurzel der Domain:
+  `https://baumgartner-games.github.io/.well-known/assetlinks.json` — das wäre
+  das Repository `baumgartner-games.github.io`, nicht dieses. Den
+  SHA-256-Fingerabdruck druckt `build.sh` am Ende aus. Im Modus `2D` lief die
+  App auf der Quest auch ohne die Datei als eigenes Fenster
+  (`display-mode: standalone`).
+- **Für den Store** bräuchte es einen eigenen Release-Schlüssel (nicht den
+  Debug-Schlüssel) und eine App-ID im Meta-Dashboard.
+
+**Messen**: `ANDROID_SERIAL=<Seriennummer> node native/quest-pwa/measure.mjs
+<browser|app> <webgl|webgpu> <haunting|orbitwerk> [bild.png]` — beendet
+App und Browser (`am force-stop`), startet die Adresse im gewählten Paket,
+holt die Seite über `adb forward tcp:9333 localabstract:chrome_devtools_remote`
+(die Seite der App erscheint dort wie ein Tab des Browsers), spielt den Ablauf
+aus `perf-haunting-vr.mjs` per `Runtime.evaluate` (`userGesture: true`),
+wartet 10 s und liest 20 s `logcat -s VrApi` (FPS, `App=` ms, `GPU%`, `CPU%`,
+`Stale`), dazu Speicher aus `dumpsys meminfo -s` (alle
+`com.oculus.browser*`-Prozesse plus `de.baumgartner.vr.app`) und die Startzeit
+von `am start` bis die Welt da ist. Den Tracking-Dialog tippt es selbst weg.
+Browser und App **abwechselnd** messen (die Brille wird warm, siehe Fallen).
+
 ## Vorgehen für das nächste Mal
 
 1. **Fragen, wo der Besitzer misst** (Welt, Stelle, Lampe an?) und die Zahlen

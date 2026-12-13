@@ -20,3 +20,8 @@ native/mac-host/.swiftpm/
 # SMAPI-Mod für Stardew-VR: Build-Ausgaben nie einchecken.
 native/stardew-vr-mod/bin/
 native/stardew-vr-mod/obj/
+
+# Quest-App als PWA (Trusted Web Activity): erzeugtes Gradle-Projekt und Werkzeuge, Schlüssel nie.
+native/quest-pwa/build/
+*.keystore
+*.jks
