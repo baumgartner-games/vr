@@ -72,6 +72,9 @@ final class GameRunner {
         p.executableURL = URL(fileURLWithPath: "/bin/bash")
         p.arguments = [path] + script.dropFirst()
         p.currentDirectoryURL = self.profiles.repoRoot
+        if let env = next.umgebung {
+          p.environment = ProcessInfo.processInfo.environment.merging(env) { $1 }
+        }
         p.standardOutput = FileHandle.standardOutput
         p.standardError = FileHandle.standardError
         try? p.run()

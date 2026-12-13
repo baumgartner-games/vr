@@ -42,7 +42,9 @@ final class VideoEncoder {
     var spec: [CFString: Any] = [
       kVTVideoEncoderSpecification_RequireHardwareAcceleratedVideoEncoder: true
     ]
-    if options.lowLatency && !options.hevc {
+    // Die Niedrig-Latenz-Ratensteuerung liefert oberhalb von ~1920 Breite stumm keine Bilder
+    // (Garry's Mod mit 3840 × 1920, 13.12.2026) — dort ohne sie.
+    if options.lowLatency && !options.hevc && width <= 2048 {
       spec[kVTVideoEncoderSpecification_EnableLowLatencyRateControl] = true
     }
     var s: VTCompressionSession?
@@ -76,7 +78,7 @@ final class VideoEncoder {
     size = (width, height)
     forceKey = true
     print(
-      "[host] Encoder \(options.hevc ? "HEVC" : "H.264") \(width)×\(height), \(options.mbps) Mbit/s, low-latency=\(options.lowLatency && !options.hevc)"
+      "[host] Encoder \(options.hevc ? "HEVC" : "H.264") \(width)×\(height), \(options.mbps) Mbit/s, low-latency=\(options.lowLatency && !options.hevc && width <= 2048)"
     )
     return s
   }

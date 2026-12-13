@@ -111,6 +111,7 @@ cat > "$PLIST" <<EOF
   <array>
     <string>$APP/Contents/MacOS/bgvr-host</string>
     <string>--menue</string>
+    <string>--hevc</string>
     <string>--spiele=$DATA/spiele.json</string>
     <string>--repo=$REPO</string>
   </array>
@@ -132,7 +133,13 @@ cat > "$PLIST" <<EOF
 EOF
 
 launchctl bootout "$DOMAIN/$LABEL" 2>/dev/null || true
-launchctl bootstrap "$DOMAIN" "$PLIST"
+# bootout kehrt zurück, bevor der Dienst ganz weg ist; bootstrap gleich danach scheitert dann
+# (Fehler 5) und der Dienst bliebe aus. Darum ein paar Versuche.
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+  launchctl bootstrap "$DOMAIN" "$PLIST" 2>/dev/null && break
+  sleep 1
+done
+launchctl print "$DOMAIN/$LABEL" >/dev/null 2>&1 || { echo "Dienst ließ sich nicht starten"; exit 1; }
 echo "Dienst $LABEL läuft (Protokoll: $LOG)."
 sleep 2
 grep -E "Rechte" "$LOG" | tail -1 || true

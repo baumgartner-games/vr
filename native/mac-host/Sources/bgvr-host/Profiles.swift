@@ -25,6 +25,8 @@ struct GameProfile: Codable {
   var argumente: [String]?
   /// Statt Steam direkt: ein Skript im Repository (Pfad relativ zur Wurzel) mit Argumenten.
   var skript: [String]?
+  /// Umgebungsvariablen für das Skript (Garry's Mod: BREITE/HOEHE des Fensters = beide Augen).
+  var umgebung: [String: String]?
   /// Bildquelle: window | display | gmod | test.
   var quelle: String
   /// Teil des Fenstertitels oder App-Namens (window, gmod).
