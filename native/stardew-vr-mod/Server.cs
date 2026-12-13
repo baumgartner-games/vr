@@ -54,6 +54,12 @@ internal sealed class Server : IDisposable
     /// <summary>Eine Datei hinterlegen, die unter <paramref name="path"/> ausgeliefert wird.</summary>
     public void Publish(string path, byte[] body, string type) => this.files[path] = (body, type);
 
+    /// <summary>Eine hinterlegte Datei wieder wegnehmen (ersetzte Bilder sollen nicht ewig im Speicher liegen).</summary>
+    public void Remove(string path)
+    {
+        if (!string.IsNullOrEmpty(path)) this.files.TryRemove(path, out _);
+    }
+
     /// <summary>An alle verbundenen Seiten schicken. Wer nicht nachkommt, verliert die ältesten Nachrichten.</summary>
     public void Broadcast(byte[] data, bool binary)
     {

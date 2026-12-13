@@ -13,17 +13,24 @@ Rein privat; das Spiel selbst liegt nicht im Repository und darf es nie.
 Stand Dezember 2026: **Prototyp, läuft von Ende zu Ende am Mac** (Farm und
 Bauernhaus als Diorama, Laufen und Werkzeug über die Fernsteuerung der Seite,
 nachgestellte Quest mit `?xr=sim`) und auf der echten Quest am USB-Kabel
-(90 fps, Laufen per Stick-Fernsteuerung bestätigt).
+(90 fps, Laufen per Stick-Fernsteuerung bestätigt). Seit dem 13.12.2026
+zeigt es nicht nur den Ort der Figur, sondern die **Landschaft rings herum**
+(drei Ringe Außenorte: von der Farm aus Bushaltestelle, Wald, Hinterwald,
+Stadt, Geheimwald, Berg, Strand), auf einem Tisch von 1,2, 2 oder 3 m und in
+Kopfhöhe bis zum Horizont. Gewünscht: _„Kann man aber ggf mehr rendern als
+nur den aktuellen Bildausschnitt?“_
 
 ## Was es ist
 
 ```
 Mac: Stardew Valley 1.6 + SMAPI 4.5                       Quest / Browser: stardew.html
   native/stardew-vr-mod/ (C#, im Spiel)                     src/stardew/ (three.js, WebXR)
-    Abbild: zeichnet mit dem Spiel selbst in RenderTargets
-      Boden      — ein Bild der Karte von oben      ──► GET /karte.json + /bild/boden-<v>.png
+    Nachbarschaft: welche Außenorte wo liegen      ──► GET /karte.json (Orte + Lage)
+    Abbild: zeichnet mit dem Spiel selbst in RenderTargets, je Ort
+      Boden      — ein Bild der Karte von oben      ──► GET /ort/<v>.json + /bild/boden-<v>.png
       Aufsteller — Atlas aller stehenden Dinge       ──► GET /bild/aufsteller-<v>.png
-      Figuren    — Atlas 8×4 Zellen, 20× je Sekunde ──► WebSocket /ws (binär: Kopf-JSON + PNG)
+      Figuren    — Atlas 8×4 Zellen, 20× je Sekunde ──► WebSocket /ws (binär, Art 1: Kopf-JSON + PNG)
+      Leute der Nachbarorte — 16×6 Zellen, 5×/s     ──► WebSocket /ws (binär, Art 2)
     Server (HttpListener, Port 8615)
     Simulator (Game1.inputSimulator)               ◄── WebSocket /ws (JSON „eingabe“, 30× je s)
 ```
@@ -63,10 +70,18 @@ neu starten. Das Protokoll von SMAPI steht in
 `~/.config/StardewValley/ErrorLogs/SMAPI-latest.txt`.
 
 **Am Mac:** `http://localhost:5173/stardew.html` — WASD laufen, Leertaste
-Werkzeug, F Aktion, E Menü, Q/R Werkzeugleiste, M Ansicht, Maus dreht.
-`?xr=sim` stellt die Quest nach (IWER). Bilder davon schießt
+Werkzeug, F Aktion, E Menü, Q/R Werkzeugleiste, M Ansicht, T Tischgröße,
++/− zoomen, G alles zeigen, Maus dreht. `?xr=sim` stellt die Quest nach
+(IWER), `?tisch=2` wählt die Tischgröße, `?hz=72` die Bildrate der Brille.
+Bilder davon schießt
 `node tools/stardew-shot.mjs <basis> <datei.png> [tisch|kopf] [laufen-ms] [sim]`
-(`STICK='[x,y]'` und `ZOOM=0.05` als Umgebung).
+(Umgebung: `STICK='[x,y]'`, `ZOOM=0.05`, `TISCH=3`, `ALLES=1`, `GIER=90`,
+`KAMERA='[x,y,z,zielX,zielY,zielZ]'`); es wartet, bis alle Orte geladen
+sind.
+
+Wer das Startskript in eine Pipe schickt (`spiel-starten.sh … | tail`),
+wartet ewig: Der Build-Server von `dotnet` bleibt nach dem Bauen am Leben
+und hält die Pipe offen. Ausgabe in eine Datei oder nach `/dev/null`.
 
 **In der Quest am USB-Kabel:**
 
@@ -131,6 +146,49 @@ offen, und MonoGame zeichnet auf demselben Faden.
 PNG-Kodieren läuft auf dem Threadpool; ist die vorige Stufe noch nicht durch,
 wird die nächste ausgelassen.
 
+**Die Nachbarschaft** (`Orte.cs`): Alle Orte liegen in `Game1.locations` im
+Speicher, und das Spiel bewegt auch die Leute dort weiter. Eine Weltkarte
+hat es aber nicht — die Orte hängen nur über **Warps** zusammen. Ein Warp
+sagt: Wer auf (x, y) tritt, steht danach auf (zx, zy) des Ziels; in einer
+durchgehenden Landschaft ist das dieselbe Stelle, also liegt die Ecke des
+Ziels bei (x − zx, y − zy). Gelegt wird per Breitensuche vom Ort der Figur
+aus, `NachbarRinge` (3) Ringe weit, nur Außenorte (`IsOutdoors`) — Türen,
+Höhlen und Innenräume fallen von selbst heraus, und in einem Innenraum gibt
+es gar keine Nachbarn. Die Karten von 1.6 sind dabei **nicht
+widerspruchsfrei**, daher drei Regeln:
+
+- **Beide Richtungen zählen, der dichteste Haufen gewinnt.** Die Stadt hat
+  drei verschiedene Warps zum Berg, die Bushaltestelle zwei Reihen zur Stadt
+  (x = 44 und x = 65). Jeder Warp hin und jeder zurück ist ein Hinweis auf
+  die Lage; es gilt der Median des Haufens, um den sich die meisten sammeln
+  (±2 Kacheln).
+- **Jeder Ort wird an seinen Ausgängen beschnitten** (`Rahmen`). Die
+  Bushaltestelle ist 65 Kacheln breit gemalt, man läuft aber nur zwischen
+  x = 9 (Warp zur Farm) und x = 44 (zur Stadt) — der Rest ist das Land der
+  Nachbarn und läge sonst auf ihnen. Gezeigt wird x 10 … 43; Aufsteller und
+  Leute dahinter fallen weg, der Boden wird zugeschnitten. Mehrere Ausgänge
+  an einer Seite: der, der am wenigsten wegnimmt; nie mehr als ein Drittel.
+  (Die Back-Ebene taugt dafür nicht: Sie ist auch im weitergemalten Rand
+  voll.)
+- **Wer zuerst kommt, liegt.** Über die Bushaltestelle liegt die Stadt
+  39 Kacheln höher als über den Wald, der Berg über den Hinterwald ganz
+  woanders als über die Stadt. Die Breitensuche legt einen Ort dorthin, wo
+  ihn der erste Weg hinbringt, und lässt ihn an einer zweiten Stelle weg,
+  wenn sich die Rahmen dort um mehr als drei Kacheln in beide Richtungen
+  überschnitten. Darum hängt der Hinterwald im Osten ins Leere und der Wald
+  im Osten nicht an der Stadt. Das SMAPI-Protokoll nennt bei jeder neuen
+  Lage, was wo weggelassen wurde.
+
+Je Ort hält der Mod ein `OrtBild` (Boden, Atlas, Aufsteller, Signaturen).
+Nachbarn zeichnet er mit **halber Auflösung** (8 statt 16 Pixel je Kachel,
+`NachbarnHalb`) und **reihum**: alle vier Ticks ein Nachbar, abwechselnd
+Boden- und Aufsteller-Signatur, nie im selben Tick wie ein neues Bild des
+eigenen Orts — die erste Runde nach dem Laden verteilt sich so über gut eine
+Sekunde. Wechselt die Figur den Ort, wird neu gelegt; was schon gezeichnet
+war, bleibt (nur die Auflösung wechselt einmal). Ersetzte Bilder nimmt der
+Server wieder heraus. Die Leute der Nachbarorte gehen in einem eigenen Atlas
+(16 × 6 Zellen) 5-mal je Sekunde hinaus (`FernFigurenJeSekunde`).
+
 **Eingabe:** `Game1.inputSimulator` — der Eingang, den das Spiel selbst für
 nachgemachte Eingaben hat (`IInputSimulator`). Das war die zweite Wahl nach
 einem Irrweg: SMAPIs `OverrideButton` (WASD als gedrückte Tasten) kam im Spiel
@@ -150,7 +208,9 @@ wieder am Ende jedes Tages — auch, wenn die Figur um 2 Uhr umkippt, weil
 niemand mehr am Stick ist. Der Test-Spielstand dieses Prototyps heißt
 `VR_456841348`. `laden?name=VR_…` lädt einen
 davon, und **nur** solche: Die übrigen Spielstände des Besitzers
-fasst der Mod nicht an. SMAPIs mitgelieferter _Save Backup_ legt
+fasst der Mod nicht an. Zum Testen: `hin?ort=BusStop&x=40&y=23` stellt die
+Figur dorthin (nur in einem `VR_…`-Spielstand), `warps?ort=Farm` listet die
+Warps eines Orts samt seinem Rahmen. SMAPIs mitgelieferter _Save Backup_ legt
 beim Start ein ZIP aller Spielstände unter `…/MacOS/save-backups/` ab.
 
 ## Die Seite
@@ -160,47 +220,91 @@ Anzeige in der Brille), `diorama.ts` (Netze), `protokoll.ts` (Typen,
 `leseFiguren`, `tageslicht`). Kein Teil der Welten der Spielwiese, keine
 Physik, kein Menü: eine eigene Seite wie `remote.html`.
 
-- **Boden** ein Netz, **alle Aufsteller ein Netz** (senkrechte Vierecke auf
-  ihrem Fußpunkt, nach Süden gewandt, `alphaTest`), **jede Figur ein Netz**
-  (dreht sich um die Hochachse zum Betrachter). Auf der Farm sind das bei
-  1617 Aufstellern drei Zeichenaufrufe plus Figuren.
-- **Modelltisch:** Die eigene Figur steht immer in der Tischmitte, die Karte
-  ist an vier Schnittebenen (`clippingPlanes`) auf 1,2 × 1,2 m abgeschnitten,
-  Maßstab 4 cm je Kachel (`?zoom=`), rechter Stick zoomt (1,2 bis 25 cm) und
-  dreht in 45°-Schritten.
+- Je Ort **Boden ein Netz** (über seinen Rahmen zugeschnitten, leerer
+  Kartenrand durchsichtig, der Ort der Figur liegt oben) und **alle
+  Aufsteller ein Netz** (senkrechte Vierecke auf ihrem Fußpunkt, nach Süden
+  gewandt, `alphaTest`), **jede Figur ein Netz** (dreht sich um die
+  Hochachse zum Betrachter). Von der Farm aus: 8 Orte, 16 Zeichenaufrufe
+  plus Figuren, 2697 Aufsteller.
+- **Seitenkoordinaten, damit nichts springt:** Jeder Ort hängt an seiner
+  Ecke in Kacheln. Kommt eine neue Lage (die Figur ist hinübergelaufen),
+  bleibt ein Ort, den die Seite schon kennt, wo er ist (`verschiebung` in
+  `protokoll.ts`) — die Welt verschiebt sich nur, und die Figur steht an der
+  Ecke ihres Orts plus ihrer Lage darin. Größter Schritt der gezeigten Figur
+  beim Übertritt Farm → Bushaltestelle: 0,5 Kacheln in einem Bild (der Warp
+  des Spiels setzt sie eine Kachel weiter, weich nachgezogen). Nur nach
+  einer Tür (kein bekannter Ort) fängt die Seite bei 0, 0 neu an.
+- **Modelltisch:** 1,2 m, 2 m oder 3 m (linker Y, `T`, `?tisch=`; der große
+  steht tiefer, die vordere Kante immer 5 cm vor einem), an vier
+  Schnittebenen (`clippingPlanes`) abgeschnitten. Die eigene Figur steht in
+  der Tischmitte, bis man so weit herauszoomt, dass der Rand der Landschaft
+  erreicht ist — dann rückt die Mitte weg, damit der Tisch voll bleibt.
+  Maßstab 4 cm je Kachel (`?zoom=`), rechter Stick zoomt (2 mm bis 25 cm)
+  und dreht in 45°-Schritten; linken Stick drücken (`G`) zoomt so weit
+  heraus, dass die ganze Landschaft draufpasst.
 - **Kopfhöhe:** eine Kachel 0,8 m, man steht, wo die Figur steht (die eigene
-  Figur ist dann ausgeblendet), rechter Stick dreht.
+  Figur ist dann ausgeblendet), rechter Stick dreht. Die Nachbarorte reichen
+  bis zum Horizont; darunter liegt ein grüner Boden bis 1,4 km, und Dunst
+  (`scene.fog`, 60–320 m, in der Farbe des Himmels) lässt beides in der
+  Ferne verschwinden.
 - **Laufen** ist kopfbezogen: Stick nach vorn heißt dorthin, wohin man
   schaut, umgerechnet in Kartenrichtung.
 - **Tageslicht:** draußen ab 18 Uhr dunkler und blauer, ab 20 Uhr Nacht —
   als Farbe auf allen Materialien (in sRGB gesetzt, linear wirkte 0,4 wie
   zwei Drittel) und am Himmel.
 - **Knöpfe:** linker Stick laufen, rechter Abzug Werkzeug, A (oder linker
-  Abzug) Aktion, B Menü, Griffe Werkzeugleiste links/rechts, X Ansicht.
-- Für Skripte: `globalThis.bgvrStardew` (`enterVR`, `setModus`, `fern.stick`,
-  `fern.werkzeug`, `zustand`, `fps`, `ms`, `diorama`).
+  Abzug) Aktion, B Menü, Griffe Werkzeugleiste links/rechts, X Ansicht,
+  Y Tischgröße, linken Stick drücken alles zeigen.
+- **Bildrate:** Die Quest fängt eine Sitzung mit 72 Hz an; `enterVR` bittet
+  um 90 (`updateTargetFrameRate`, `?hz=`).
+- Für Skripte: `globalThis.bgvrStardew` (`enterVR`, `setModus`, `setTisch`,
+  `allesZeigen`, `setGier`, `kamera`, `fern.stick`, `fern.werkzeug`,
+  `zustand`, `fps`, `ms`, `statistik` — Orte, Aufsteller, Texturspeicher —,
+  `ich`, `xr`, `diorama`).
 
 ## Messwerte
 
 Am Mac (M-Serie, Spiel unter Rosetta), Farm am ersten Tag, 13.12.2026:
 
-| Was | Wert |
-| --- | --- |
-| Figuren-Nachrichten | 20 je Sekunde, 5,2 kB je Nachricht |
-| Figuren zeichnen + auslesen (Spielfaden) | 0,8 ms je Nachricht |
+| Was                                                      | Wert                                 |
+| -------------------------------------------------------- | ------------------------------------ |
+| Figuren-Nachrichten                                      | 20 je Sekunde, 5,2 kB je Nachricht   |
+| Figuren zeichnen + auslesen (Spielfaden)                 | 0,8 ms je Nachricht                  |
 | Boden zeichnen + auslesen (80 × 65 Kacheln, 1280 × 1040) | 9,9 ms, nur bei Änderung; PNG 733 kB |
-| Aufsteller-Atlas (1617 Stück, 2048 × 1888) | 27 ms, nur bei Änderung; PNG 583 kB |
-| Seite am Mac (Playwright, Chromium) | 60 fps |
+| Aufsteller-Atlas (1617 Stück, 2048 × 1888)               | 27 ms, nur bei Änderung; PNG 583 kB  |
+| Seite am Mac (Playwright, Chromium)                      | 60 fps                               |
 
-Auf der **Quest 3** (Quest Browser, am USB-Kabel, `adb reverse`, Farm,
-Modelltisch und Kopfhöhe, `adb logcat -s VrApi`):
+Mit der Landschaft (Farm, drei Ringe, 13.12.2026):
 
-| Was | Wert |
-| --- | --- |
-| Bildrate | **90/90** in beiden Ansichten |
-| GPU je Bild (`App=`) | 0,8–0,9 ms |
-| GPU-/CPU-Auslastung | 19 % / 15–21 % |
-| Laufen per Stick (Fernsteuerung `fern.stick`, 1,5 s vorwärts) | 3,5 Kacheln, kopfbezogen |
+| Was                                       | Wert                                                                        |
+| ----------------------------------------- | --------------------------------------------------------------------------- |
+| Orte                                      | 8 (Farm, Bushaltestelle, Wald, Hinterwald, Stadt, Geheimwald, Berg, Strand) |
+| Aufsteller                                | 2697 (Farm 1648)                                                            |
+| Texturspeicher der Seite                  | 46 MB (aus der Bushaltestelle: 9 Orte, 34 MB)                               |
+| Bilder aller Nachbarn (PNG)               | 2,4 MB Boden + 0,1 MB Atlas; Farm 0,7 + 0,6 MB                              |
+| Nachbarn zeichnen + auslesen (Spielfaden) | zusammen 45–67 ms, je Ort 2–15 ms, einmal und verteilt                      |
+| Leute der Nachbarorte                     | 5 je Sekunde, ~1 ms je Nachricht, bis 96 Figuren                            |
+
+Auf der **Quest 3** mit der Landschaft (Quest Browser, am USB-Kabel, 90 Hz,
+8 Orte, `adb logcat -s VrApi`, je 8 s):
+
+| Ansicht                             | Bildrate | GPU je Bild (`App=`) | GPU / CPU      |
+| ----------------------------------- | -------- | -------------------- | -------------- |
+| Tisch 1,2 m, 4 cm je Kachel         | 90/90    | 0,92 ms              | 19 % / 19 %    |
+| Tisch 1,2 m, alles                  | 90/90    | 0,85 ms              | 18 % / 20 %    |
+| Tisch 3 m, alles                    | 90/90    | 1,28 ms              | 23 % / 21 %    |
+| Tisch 3 m, 3 cm je Kachel           | 90/90    | 1,08 ms              | 22 % / 21 %    |
+| Kopfhöhe, Blick nach Osten / Norden | 90/90    | 1,1 ms               | 21–22 % / 21 % |
+
+Vorher, nur die Farm (Quest Browser, am USB-Kabel, `adb reverse`,
+Modelltisch und Kopfhöhe):
+
+| Was                                                           | Wert                          |
+| ------------------------------------------------------------- | ----------------------------- |
+| Bildrate                                                      | **90/90** in beiden Ansichten |
+| GPU je Bild (`App=`)                                          | 0,8–0,9 ms                    |
+| GPU-/CPU-Auslastung                                           | 19 % / 15–21 %                |
+| Laufen per Stick (Fernsteuerung `fern.stick`, 1,5 s vorwärts) | 3,5 Kacheln, kopfbezogen      |
 
 Zum Anlaufen der Quest per adb zwei Dialoge, die einen Tipper wollen
 (Koordinaten jeweils aus `adb shell uiautomator dump --windows`, getippt mit
@@ -225,12 +329,24 @@ Danach: Tab schließen (`localhost:9333/json/close/<id>`), `KEYCODE_SLEEP`.
   in der Brille.
 - Laufen kennt acht Richtungen; durch Türen muss man so genau zielen wie mit
   der Tastatur.
-- Höchstens 32 Figuren je Ort; Projektile, Schmetterlinge, fliegende Funken
-  (`TemporarySprites`) fehlen.
+- Höchstens 32 Figuren je Ort (auf allen Nachbarorten zusammen 96);
+  Projektile, Schmetterlinge, fliegende Funken (`TemporarySprites`) fehlen.
+- **Die Landschaft ist so stimmig wie die Warps.** Wo das Spiel zwei Wege
+  zum selben Ort hat, die nicht zusammenpassen (Stadt über Bushaltestelle
+  oder Wald, Berg über Hinterwald oder Stadt), liegt er am ersten, und am
+  anderen Rand bleibt eine Lücke. Wie die Landschaft aussieht, hängt also
+  davon ab, wo die Figur steht.
+- **Die Häuser der Stadt sind flach:** Sie sind Kacheln der Buildings-Ebene,
+  keine Gebäude-Objekte wie auf der Farm, und liegen deshalb im Bodenbild.
+  Aus Kopfhöhe sieht man von der Stadt vor allem Bäume, Büsche und Leute.
+- Drei Ringe von der Farm aus reichen bis Berg und Strand; Bahngleise,
+  Gipfel und Wüste kämen erst mit einem vierten (`NachbarRinge` in
+  `config.json`, nicht gemessen).
 
 ## Was wo liegt
 
-- `native/stardew-vr-mod/` — der Mod (C#, `net6.0`), `spiel-starten.sh`
+- `native/stardew-vr-mod/` — der Mod (C#, `net6.0`), `spiel-starten.sh`;
+  `Orte.cs` legt die Nachbarschaft
 - `stardew.html`, `src/stardew/` — die Seite
 - `vite.config.ts` — Eingang `stardew`, Proxy `/sdv`
 - `tools/stardew-shot.mjs` — Bilder und Lauftest am Mac

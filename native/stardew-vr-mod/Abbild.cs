@@ -48,11 +48,13 @@ internal sealed class Abbild : IDisposable
     /// <summary>Wo in der Zelle die Füße stehen.</summary>
     public const int FigurAx = 32, FigurAy = 72;
     public const int FigurSpalten = 8, FigurZeilen = 4;
+    /// <summary>Der Atlas für die Figuren der Nachbarorte: mehr Zellen, seltener.</summary>
+    public const int FernSpalten = 16, FernZeilen = 6;
     public const int AtlasBreite = 2048, AtlasMaxHoehe = 4096;
 
     private readonly IMonitor monitor;
     private SpriteBatch batch;
-    private RenderTarget2D figuren, atlas, boden;
+    private RenderTarget2D figuren, fern, atlas, boden;
     private readonly RasterizerState scissor = new() { ScissorTestEnable = true, CullMode = CullMode.None };
     private readonly HashSet<string> reported = new();
 
@@ -97,11 +99,12 @@ internal sealed class Abbild : IDisposable
     /// Front), Wasser, Wege, Teppiche, bestellte Erde — alles, was flach
     /// liegt, und nichts, was steht.
     /// </summary>
-    public (byte[] Rgba, int W, int H, int PxProKachel) RenderBoden(GameLocation loc)
+    public (byte[] Rgba, int W, int H, int PxProKachel) RenderBoden(GameLocation loc, bool halb)
     {
         int tilesW = loc.Map.Layers[0].LayerWidth, tilesH = loc.Map.Layers[0].LayerHeight;
-        // Eine Kachel = 16 Pixel, solange das Bild unter 4096 bleibt; sonst halb so fein.
-        int px = Math.Max(tilesW, tilesH) * 16 <= 4096 ? 16 : 8;
+        // Eine Kachel = 16 Pixel, solange das Bild unter 4096 bleibt; sonst halb so
+        // fein — und Nachbarorte (halb) immer halb so fein.
+        int px = !halb && Math.Max(tilesW, tilesH) * 16 <= 4096 ? 16 : 8;
         int w = tilesW * px, h = tilesH * px;
         Ensure(ref this.boden, w, h);
         var world = new Rectangle(0, 0, tilesW * 64, tilesH * 64);
@@ -114,34 +117,34 @@ internal sealed class Abbild : IDisposable
                 Game1.mapDisplayDevice.BeginScene(b);
                 End(b);
                 Begin(b, SpriteSortMode.Deferred, Matrix.CreateScale(scale), null);
-                loc.drawBackground(b);
+                this.Try("Hintergrund", () => loc.drawBackground(b));
                 End(b);
                 foreach (var layer in loc.backgroundLayers)
                 {
                     Begin(b, SpriteSortMode.Texture, Matrix.CreateScale(scale), null);
-                    layer.Key.Draw(Game1.mapDisplayDevice, Game1.viewport, Location.Origin, false, 4, -1f);
+                    this.Try("Kacheln", () => layer.Key.Draw(Game1.mapDisplayDevice, Game1.viewport, Location.Origin, false, 4, -1f));
                     End(b);
                 }
                 Begin(b, SpriteSortMode.Deferred, Matrix.CreateScale(scale), null);
-                loc.drawWater(b);
+                this.Try("Wasser", () => loc.drawWater(b));
                 End(b);
                 Begin(b, SpriteSortMode.FrontToBack, Matrix.CreateScale(scale), null);
-                loc.drawFloorDecorations(b);
+                this.Try("Bodenschmuck", () => loc.drawFloorDecorations(b));
                 foreach (var feature in loc.terrainFeatures.Values)
                     if (feature is HoeDirt dirt)
                         this.Try("Erde", () => dirt.DrawOptimized(b, b, null));
                 End(b);
                 Begin(b, SpriteSortMode.FrontToBack, Matrix.CreateScale(scale), null);
                 foreach (var layer in loc.buildingLayers)
-                    layer.Key.Draw(Game1.mapDisplayDevice, Game1.viewport, Location.Origin, false, 4, 0f);
+                    this.Try("Kacheln", () => layer.Key.Draw(Game1.mapDisplayDevice, Game1.viewport, Location.Origin, false, 4, 0f));
                 End(b);
                 Begin(b, SpriteSortMode.FrontToBack, Matrix.CreateScale(scale), null);
                 foreach (var layer in loc.frontLayers)
-                    layer.Key.Draw(Game1.mapDisplayDevice, Game1.viewport, Location.Origin, false, 4, 0.5f);
+                    this.Try("Kacheln", () => layer.Key.Draw(Game1.mapDisplayDevice, Game1.viewport, Location.Origin, false, 4, 0.5f));
                 // WithView beendet den letzten Begin.
             });
             Game1.mapDisplayDevice.BeginScene(Game1.spriteBatch);
-        }, Color.Black);
+        }, Color.Transparent);
 
         var data = new byte[w * h * 4];
         this.boden.GetData(data);
@@ -248,14 +251,17 @@ internal sealed class Abbild : IDisposable
         return hash.ToHashCode();
     }
 
-    /// <summary>Regalbrett-Packen: nach Höhe sortiert, Reihe für Reihe, 2048 Pixel breit.</summary>
-    public static (List<Platz> Plaetze, int Hoehe) Packe(List<Aufsteller> list)
+    /// <summary>
+    /// Regalbrett-Packen: nach Höhe sortiert, Reihe für Reihe, 2048 Pixel breit.
+    /// <paramref name="teiler"/> 4 = Spielpixel (16 je Kachel), 8 = halb so fein (Nachbarorte).
+    /// </summary>
+    public static (List<Platz> Plaetze, int Hoehe) Packe(List<Aufsteller> list, int teiler)
     {
         var result = new List<Platz>();
         int x = 0, y = 0, row = 0;
         foreach (var a in list.OrderByDescending(a => a.Bounds.Height).ThenBy(a => a.Bounds.Width))
         {
-            int w = a.Bounds.Width / 4, h = a.Bounds.Height / 4;
+            int w = (a.Bounds.Width + teiler - 1) / teiler, h = (a.Bounds.Height + teiler - 1) / teiler;
             if (x + w > AtlasBreite)
             {
                 x = 0; y += row; row = 0;
@@ -267,13 +273,13 @@ internal sealed class Abbild : IDisposable
         return (result, Math.Max(16, (y + row + 15) / 16 * 16));
     }
 
-    public byte[] RenderAtlas(List<Platz> plaetze, int hoehe)
+    public byte[] RenderAtlas(List<Platz> plaetze, int hoehe, int teiler)
     {
         Ensure(ref this.atlas, AtlasBreite, hoehe);
         this.WithTarget(this.atlas, () =>
         {
             foreach (var p in plaetze)
-                this.DrawCell(p.Stueck.Bounds, new Rectangle(p.U, p.V, p.W, p.H), p.Stueck.Art, p.Stueck.Draw);
+                this.DrawCell(p.Stueck.Bounds, new Rectangle(p.U, p.V, p.W, p.H), p.Stueck.Art, p.Stueck.Draw, 1f / teiler);
         }, Color.Transparent);
         var data = new byte[AtlasBreite * hoehe * 4];
         this.atlas.GetData(data);
@@ -283,12 +289,12 @@ internal sealed class Abbild : IDisposable
     // --- Figuren ------------------------------------------------------------
 
     /// <summary>Wer sich bewegt: Spieler, Leute, Tiere. Jede Figur eine Zelle, jedes Bild neu.</summary>
-    public static List<(Character Wer, Vector2 Fuss)> Figuren(GameLocation loc)
+    public static List<(Character Wer, Vector2 Fuss)> Figuren(GameLocation loc, int max = FigurSpalten * FigurZeilen, List<(Character Wer, Vector2 Fuss)> list = null)
     {
-        var list = new List<(Character, Vector2)>();
+        list ??= new List<(Character, Vector2)>();
         void Add(Character c)
         {
-            if (list.Count >= FigurSpalten * FigurZeilen) return;
+            if (list.Count >= max) return;
             var bb = c.GetBoundingBox();
             list.Add((c, new Vector2(bb.Center.X, bb.Bottom)));
         }
@@ -298,16 +304,20 @@ internal sealed class Abbild : IDisposable
         return list;
     }
 
-    public byte[] RenderFiguren(List<(Character Wer, Vector2 Fuss)> list)
+    /// <summary>Die Figuren in ihren Atlas: <paramref name="nah"/> = der eigene Ort (8 × 4), sonst die Nachbarorte (16 × 6).</summary>
+    public byte[] RenderFiguren(List<(Character Wer, Vector2 Fuss)> list, bool nah = true)
     {
-        int w = FigurW * FigurSpalten, h = FigurH * FigurZeilen;
-        Ensure(ref this.figuren, w, h);
-        this.WithTarget(this.figuren, () =>
+        int spalten = nah ? FigurSpalten : FernSpalten, zeilen = nah ? FigurZeilen : FernZeilen;
+        int w = FigurW * spalten, h = FigurH * zeilen;
+        var target = nah ? this.figuren : this.fern;
+        Ensure(ref target, w, h);
+        if (nah) this.figuren = target; else this.fern = target;
+        this.WithTarget(target, () =>
         {
             for (int i = 0; i < list.Count; i++)
             {
                 var (c, foot) = list[i];
-                var cell = new Rectangle(i % FigurSpalten * FigurW, i / FigurSpalten * FigurH, FigurW, FigurH);
+                var cell = new Rectangle(i % spalten * FigurW, i / spalten * FigurH, FigurW, FigurH);
                 var bounds = new Rectangle((int)foot.X - FigurAx * 4, (int)foot.Y - FigurAy * 4, FigurW * 4, FigurH * 4);
                 this.DrawCell(bounds, cell, "Figur", b =>
                 {
@@ -318,15 +328,15 @@ internal sealed class Abbild : IDisposable
             }
         }, Color.Transparent);
         var data = new byte[w * h * 4];
-        this.figuren.GetData(data);
+        target.GetData(data);
         return data;
     }
 
     // --- Zeichnen -----------------------------------------------------------
 
-    private void DrawCell(Rectangle bounds, Rectangle cell, string art, Action<SpriteBatch> draw)
+    private void DrawCell(Rectangle bounds, Rectangle cell, string art, Action<SpriteBatch> draw, float scale = 0.25f)
     {
-        var matrix = Matrix.CreateScale(0.25f) * Matrix.CreateTranslation(cell.X, cell.Y, 0);
+        var matrix = Matrix.CreateScale(scale) * Matrix.CreateTranslation(cell.X, cell.Y, 0);
         this.Device.ScissorRectangle = cell;
         this.WithView(bounds, matrix, this.scissor, b => this.Try(art, () => draw(b)));
     }
@@ -423,6 +433,7 @@ internal sealed class Abbild : IDisposable
     {
         this.batch?.Dispose();
         this.figuren?.Dispose();
+        this.fern?.Dispose();
         this.atlas?.Dispose();
         this.boden?.Dispose();
     }

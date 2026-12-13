@@ -26,6 +26,15 @@ public sealed class ModConfig
 
     /// <summary>So oft je Sekunde gehen Figuren und Spielerposition hinaus.</summary>
     public int FigurenJeSekunde { get; set; } = 20;
+
+    /// <summary>Wie viele Ringe Nachbarorte (über die Warps am Kartenrand) mitgezeigt werden. 0 = nur der eigene Ort.</summary>
+    public int NachbarRinge { get; set; } = 3;
+
+    /// <summary>Nachbarorte mit halber Auflösung (8 statt 16 Pixel je Kachel) — ein Viertel des Texturspeichers.</summary>
+    public bool NachbarnHalb { get; set; } = true;
+
+    /// <summary>So oft je Sekunde gehen die Figuren der Nachbarorte hinaus.</summary>
+    public int FernFigurenJeSekunde { get; set; } = 5;
 }
 
 /// <summary>Was die VR-Seite gerade drückt (die letzte Eingabe-Nachricht).</summary>
@@ -40,7 +49,8 @@ internal sealed class Eingabe
 /// **Stardew VR Diorama** — der Mod, der das laufende Spiel als Diorama an die
 /// VR-Seite <c>stardew.html</c> des Repositorys gibt.
 ///
-/// Drei Dinge gehen hinaus, jedes so oft, wie es sich ändert:
+/// Drei Dinge gehen hinaus, jedes so oft, wie es sich ändert — für den Ort
+/// der Figur und für die Außenorte rings um ihn (<see cref="Nachbarschaft"/>):
 /// <list type="bullet">
 /// <item><b>Der Boden</b> — die Karte von oben als ein Bild (Kachel-Ebenen,
 /// Wasser, Wege, bestellte Erde). Neu, wenn sich am Boden etwas ändert.</item>
@@ -63,15 +73,15 @@ public sealed class ModEntry : Mod
 
     private int kartenVersion;
     private string ort = "";
-    private int bodenSig, aufstellerSig;
-    private bool bodenBusy, aufstellerBusy, figurenBusy;
-    private string bodenUrl = "", atlasUrl = "";
-    private int bodenW, bodenH, bodenPx, atlasH;
-    private string aufstellerJson = "[]";
+    private bool figurenBusy, fernBusy;
     private int tick;
+    /// <summary>Alle Orte, die gerade gezeigt werden: der eigene zuerst, dann die Nachbarn.</summary>
+    private List<OrtBild> orte = new();
+    private readonly Dictionary<string, OrtBild> bilder = new();
+    private int naechsterNachbar;
     /// <summary>Was der Spielfaden je Stufe zuletzt gebraucht hat (ms, inklusive Auslesen der Grafikkarte).</summary>
-    private double msBoden, msAtlas, msFiguren;
-    private int anzahlAufsteller;
+    private double msFiguren, msFern;
+    private string layoutJson = "";
 
     public override void Entry(IModHelper helper)
     {
@@ -94,7 +104,18 @@ public sealed class ModEntry : Mod
         this.PublishKarte();
         helper.Events.GameLoop.UpdateTicking += this.OnUpdateTicking;
         helper.Events.GameLoop.UpdateTicked += this.OnUpdateTicked;
-        helper.Events.GameLoop.ReturnedToTitle += (_, _) => { this.ort = ""; this.PublishKarte(); };
+        helper.Events.GameLoop.ReturnedToTitle += (_, _) =>
+        {
+            this.ort = "";
+            this.layoutJson = "";
+            lock (this.server)
+            {
+                foreach (var b in this.bilder.Values) this.Vergiss(b);
+                this.bilder.Clear();
+                this.orte = new List<OrtBild>();
+                this.PublishKarte();
+            }
+        };
     }
 
     // --- Herein ------------------------------------------------------------
@@ -169,6 +190,30 @@ public sealed class ModEntry : Mod
             });
             return "ok";
         }
+        if (name.StartsWith("hin"))
+        {
+            // Zum Testen: die Figur an einen Ort stellen — nur in den Test-Spielständen.
+            var q = System.Web.HttpUtility.ParseQueryString(name.Substring(name.IndexOf('?') + 1));
+            if (Constants.SaveFolderName?.StartsWith("VR_") != true) return "nur in Test-Spielständen (VR_…)";
+            string wo = q["ort"] ?? "Farm";
+            int.TryParse(q["x"], out int x);
+            int.TryParse(q["y"], out int y);
+            this.aufgaben.Enqueue(() =>
+            {
+                if (Context.IsPlayerFree) Game1.warpFarmer(wo, x, y, false);
+            });
+            return "ok";
+        }
+        if (name.StartsWith("warps"))
+        {
+            // Zum Nachsehen, wie die Orte aneinanderhängen: alle Warps eines Orts.
+            string wo = System.Web.HttpUtility.ParseQueryString(name.Substring(name.IndexOf('?') + 1))["ort"] ?? "";
+            var loc = Game1.getLocationFromName(wo);
+            if (loc == null) return "kein Ort " + wo;
+            var sb = new StringBuilder($"{wo} {loc.Map.Layers[0].LayerWidth}×{loc.Map.Layers[0].LayerHeight}, Rahmen {Nachbarschaft.Rahmen(loc)}\n");
+            foreach (var w in loc.warps) sb.Append($"{w.X},{w.Y} → {w.TargetName} {w.TargetX},{w.TargetY}{(w.npcOnly.Value ? " (nur Leute)" : "")}\n");
+            return sb.ToString();
+        }
         return "unbekannt: " + name;
     }
 
@@ -234,68 +279,27 @@ public sealed class ModEntry : Mod
             return;
         }
         var loc = Game1.currentLocation;
-        if (loc.NameOrUniqueName != this.ort)
+        // Neue Nachbarschaft, sobald die Figur den Ort wechselt — und ab und zu
+        // zur Sicherheit (Warps ändern sich fast nie).
+        if (loc.NameOrUniqueName != this.ort || this.orte.Count == 0 || this.tick % 600 == 0)
         {
             this.ort = loc.NameOrUniqueName;
-            this.bodenSig = this.aufstellerSig = 0;
+            this.Lege(loc);
         }
 
-        if (this.tick % 30 == 0 && !this.bodenBusy)
+        // Der eigene Ort wie bisher; die Nachbarn reihum, einer alle vier Ticks
+        // (abwechselnd Boden und Aufsteller) und nie im selben Tick wie ein
+        // neues Bild des eigenen Orts — so verteilt sich das Zeichnen.
+        var ich = this.orte[0];
+        bool gezeichnet = false;
+        if (this.tick % 30 == 0) gezeichnet |= this.PruefeBoden(ich);
+        if (this.tick % 10 == 5) gezeichnet |= this.PruefeAufsteller(ich);
+        if (!gezeichnet && this.orte.Count > 1 && this.tick % 4 == 2)
         {
-            int sig = Abbild.BodenSignatur(loc);
-            if (sig != this.bodenSig)
-            {
-                this.bodenSig = sig;
-                var uhr = System.Diagnostics.Stopwatch.StartNew();
-                var (rgba, w, h, px) = this.abbild.RenderBoden(loc);
-                this.msBoden = uhr.Elapsed.TotalMilliseconds;
-                this.bodenBusy = true;
-                string name = this.ort;
-                Task.Run(() =>
-                {
-                    var png = Png.Encode(rgba, w, h);
-                    lock (this.server)
-                    {
-                        int v = ++this.kartenVersion;
-                        this.bodenUrl = $"/bild/boden-{v}.png";
-                        this.server.Publish(this.bodenUrl, png, "image/png");
-                        (this.bodenW, this.bodenH, this.bodenPx) = (w, h, px);
-                        this.PublishKarte();
-                    }
-                    this.bodenBusy = false;
-                });
-            }
-        }
-
-        if (this.tick % 10 == 5 && !this.aufstellerBusy)
-        {
-            var list = Abbild.Sammle(loc);
-            int sig = Abbild.Signatur(list);
-            if (sig != this.aufstellerSig)
-            {
-                this.aufstellerSig = sig;
-                var (plaetze, hoehe) = Abbild.Packe(list);
-                var uhr = System.Diagnostics.Stopwatch.StartNew();
-                var rgba = this.abbild.RenderAtlas(plaetze, hoehe);
-                this.msAtlas = uhr.Elapsed.TotalMilliseconds;
-                this.anzahlAufsteller = plaetze.Count;
-                var json = AufstellerJson(plaetze);
-                this.aufstellerBusy = true;
-                Task.Run(() =>
-                {
-                    var png = Png.Encode(rgba, Abbild.AtlasBreite, hoehe);
-                    lock (this.server)
-                    {
-                        int v = ++this.kartenVersion;
-                        this.atlasUrl = $"/bild/aufsteller-{v}.png";
-                        this.server.Publish(this.atlasUrl, png, "image/png");
-                        this.atlasH = hoehe;
-                        this.aufstellerJson = json;
-                        this.PublishKarte();
-                    }
-                    this.aufstellerBusy = false;
-                });
-            }
+            int k = this.naechsterNachbar++;
+            var b = this.orte[1 + (k / 2) % (this.orte.Count - 1)];
+            if (k % 2 == 0) this.PruefeBoden(b);
+            else this.PruefeAufsteller(b);
         }
 
         int every = Math.Max(1, 60 / Math.Max(1, this.config.FigurenJeSekunde));
@@ -309,55 +313,244 @@ public sealed class ModEntry : Mod
             this.figurenBusy = true;
             Task.Run(() =>
             {
-                var png = Png.Encode(rgba, Abbild.FigurW * Abbild.FigurSpalten, Abbild.FigurH * Abbild.FigurZeilen);
-                // [1][Länge des Kopfes, 4 Byte][Kopf JSON][PNG]
-                var msg = new byte[5 + head.Length + png.Length];
-                msg[0] = 1;
-                BitConverter.GetBytes(head.Length).CopyTo(msg, 1);
-                head.CopyTo(msg, 5);
-                png.CopyTo(msg, 5 + head.Length);
-                this.server.Broadcast(msg, binary: true);
+                this.server.Broadcast(Nachricht(1, head, Png.Encode(rgba, Abbild.FigurW * Abbild.FigurSpalten, Abbild.FigurH * Abbild.FigurZeilen)), binary: true);
                 this.figurenBusy = false;
+            });
+        }
+
+        // Die Leute auf den Nachbarorten: seltener, ein eigener, größerer Atlas.
+        int fernEvery = Math.Max(1, 60 / Math.Max(1, this.config.FernFigurenJeSekunde));
+        if (this.orte.Count > 1 && this.tick % fernEvery == fernEvery / 2 + 1 && !this.fernBusy)
+        {
+            var figuren = new List<(Character Wer, Vector2 Fuss)>();
+            var wo = new List<string>();
+            int max = Abbild.FernSpalten * Abbild.FernZeilen;
+            foreach (var b in this.orte.Skip(1))
+            {
+                int vorher = figuren.Count;
+                Abbild.Figuren(b.Loc, max, figuren);
+                for (int i = figuren.Count - 1; i >= vorher; i--)
+                    if (!b.Drin(figuren[i].Fuss)) figuren.RemoveAt(i);
+                for (int i = vorher; i < figuren.Count; i++) wo.Add(b.Name);
+            }
+            var uhr = System.Diagnostics.Stopwatch.StartNew();
+            var rgba = this.abbild.RenderFiguren(figuren, nah: false);
+            this.msFern = this.msFern * 0.8 + uhr.Elapsed.TotalMilliseconds * 0.2;
+            var head = Encoding.UTF8.GetBytes(JsonSerializer.Serialize(new
+            {
+                t = "fern",
+                zelle = new { w = Abbild.FigurW, h = Abbild.FigurH, ax = Abbild.FigurAx, ay = Abbild.FigurAy, spalten = Abbild.FernSpalten, zeilen = Abbild.FernZeilen },
+                figuren = figuren.Select((f, i) => new
+                {
+                    x = MathF.Round(f.Fuss.X / 64f, 3),
+                    y = MathF.Round(f.Fuss.Y / 64f, 3),
+                    z = i,
+                    o = wo[i],
+                    name = f.Wer.Name,
+                }),
+            }));
+            this.fernBusy = true;
+            Task.Run(() =>
+            {
+                this.server.Broadcast(Nachricht(2, head, Png.Encode(rgba, Abbild.FigurW * Abbild.FernSpalten, Abbild.FigurH * Abbild.FernZeilen)), binary: true);
+                this.fernBusy = false;
             });
         }
     }
 
+    /// <summary>[Art][Länge des Kopfes, 4 Byte][Kopf JSON][PNG]</summary>
+    private static byte[] Nachricht(byte art, byte[] head, byte[] png)
+    {
+        var msg = new byte[5 + head.Length + png.Length];
+        msg[0] = art;
+        BitConverter.GetBytes(head.Length).CopyTo(msg, 1);
+        head.CopyTo(msg, 5);
+        png.CopyTo(msg, 5 + head.Length);
+        return msg;
+    }
+
+    /// <summary>Die Orte um <paramref name="loc"/> neu legen; was nicht mehr dazugehört, wird vergessen.</summary>
+    private void Lege(GameLocation loc)
+    {
+        var weg = new List<string>();
+        var lage = Nachbarschaft.Lege(loc, this.config.NachbarRinge, weg);
+        var neu = new List<OrtBild>();
+        foreach (var (l, ox, oy, ring) in lage)
+        {
+            string name = l.NameOrUniqueName;
+            if (!this.bilder.TryGetValue(name, out var b)) this.bilder[name] = b = new OrtBild { Name = name };
+            b.Loc = l;
+            (b.Ox, b.Oy, b.Ring) = (ox, oy, ring);
+            b.Halb = ring > 0 && this.config.NachbarnHalb;
+            b.Breite = l.Map.Layers[0].LayerWidth;
+            b.Hoehe = l.Map.Layers[0].LayerHeight;
+            b.Draussen = l.IsOutdoors;
+            b.Rahmen = Nachbarschaft.Rahmen(l);
+            neu.Add(b);
+        }
+        string layout = string.Join(" ", neu.Select(b => $"{b.Name}@{b.Ox},{b.Oy}" + (b.Rahmen.Width < b.Breite || b.Rahmen.Height < b.Hoehe ? $"[{b.Rahmen.X},{b.Rahmen.Y} {b.Rahmen.Width}×{b.Rahmen.Height}]" : "")));
+        if (layout == this.layoutJson) return;
+        this.layoutJson = layout;
+        this.Monitor.Log($"Nachbarschaft: {layout}{(weg.Count > 0 ? " — überschnitten, weggelassen: " + string.Join(" ", weg) : "")}", LogLevel.Info);
+        lock (this.server)
+        {
+            foreach (var b in this.bilder.Values.Where(b => !neu.Contains(b)).ToList())
+            {
+                this.Vergiss(b);
+                this.bilder.Remove(b.Name);
+            }
+            this.orte = neu;
+            this.kartenVersion++;
+            this.PublishKarte();
+        }
+    }
+
+    /// <summary>Was ein Ort hinterlegt hat, aus dem Server nehmen.</summary>
+    private void Vergiss(OrtBild b)
+    {
+        this.server.Remove(b.BodenUrl);
+        this.server.Remove(b.AtlasUrl);
+        this.server.Remove(b.JsonUrl);
+    }
+
+    /// <summary>Den Boden eines Orts neu zeichnen, wenn er sich geändert hat. true = gezeichnet.</summary>
+    private bool PruefeBoden(OrtBild b)
+    {
+        if (b.BodenBusy) return false;
+        int sig = HashCode.Combine(Abbild.BodenSignatur(b.Loc), b.Halb);
+        if (sig == b.BodenSig) return false;
+        b.BodenSig = sig;
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
+        var (rgba, w, h, px) = this.abbild.RenderBoden(b.Loc, b.Halb);
+        b.MsBoden = uhr.Elapsed.TotalMilliseconds;
+        b.BodenBusy = true;
+        Task.Run(() =>
+        {
+            try
+            {
+                var png = Png.Encode(rgba, w, h);
+                lock (this.server)
+                {
+                    int v = ++this.kartenVersion;
+                    this.server.Remove(b.BodenUrl);
+                    b.BodenUrl = $"/bild/boden-{v}.png";
+                    this.server.Publish(b.BodenUrl, png, "image/png");
+                    (b.BodenW, b.BodenH, b.BodenPx) = (w, h, px);
+                    this.PublishOrt(b);
+                }
+            }
+            finally { b.BodenBusy = false; }
+        });
+        return true;
+    }
+
+    /// <summary>Den Aufsteller-Atlas eines Orts neu zeichnen, wenn sich ein Stück geändert hat. true = gezeichnet.</summary>
+    private bool PruefeAufsteller(OrtBild b)
+    {
+        if (b.AufstellerBusy) return false;
+        // Was hinter einem Ausgang steht, gehört dem Nachbarn.
+        var list = Abbild.Sammle(b.Loc).Where(a => b.Drin(a.Anchor)).ToList();
+        int sig = HashCode.Combine(Abbild.Signatur(list), b.Halb);
+        if (sig == b.AufstellerSig) return false;
+        b.AufstellerSig = sig;
+        int teiler = b.Halb ? 8 : 4;
+        var (plaetze, hoehe) = Abbild.Packe(list, teiler);
+        var uhr = System.Diagnostics.Stopwatch.StartNew();
+        var rgba = this.abbild.RenderAtlas(plaetze, hoehe, teiler);
+        b.MsAtlas = uhr.Elapsed.TotalMilliseconds;
+        b.Anzahl = plaetze.Count;
+        var json = AufstellerJson(plaetze, teiler);
+        b.AufstellerBusy = true;
+        Task.Run(() =>
+        {
+            try
+            {
+                var png = Png.Encode(rgba, Abbild.AtlasBreite, hoehe);
+                lock (this.server)
+                {
+                    int v = ++this.kartenVersion;
+                    this.server.Remove(b.AtlasUrl);
+                    b.AtlasUrl = $"/bild/aufsteller-{v}.png";
+                    this.server.Publish(b.AtlasUrl, png, "image/png");
+                    (b.AtlasH, b.AtlasPx) = (hoehe, 64 / teiler);
+                    b.AufstellerJson = json;
+                    this.PublishOrt(b);
+                }
+            }
+            finally { b.AufstellerBusy = false; }
+        });
+        return true;
+    }
+
     private static string F(float v) => v.ToString("0.###", CultureInfo.InvariantCulture);
 
-    private static string AufstellerJson(List<Platz> plaetze)
+    private static string AufstellerJson(List<Platz> plaetze, int teiler)
     {
         var sb = new StringBuilder("[");
         foreach (var p in plaetze)
         {
             var a = p.Stueck;
             if (sb.Length > 1) sb.Append(',');
-            // Fußpunkt in Kacheln, Zelle im Atlas, Fußpunkt in der Zelle (Pixel), wahlweise die Tiefe in Kacheln.
+            // Fußpunkt in Kacheln, Zelle im Atlas, Fußpunkt in der Zelle (Atlaspixel), wahlweise die Tiefe in Kacheln.
             sb.Append('[')
                 .Append(F(a.Anchor.X / 64f)).Append(',').Append(F(a.Anchor.Y / 64f)).Append(',')
                 .Append(p.U).Append(',').Append(p.V).Append(',').Append(p.W).Append(',').Append(p.H).Append(',')
-                .Append(F((a.Anchor.X - a.Bounds.X) / 4f)).Append(',').Append(F((a.Anchor.Y - a.Bounds.Y) / 4f));
+                .Append(F((a.Anchor.X - a.Bounds.X) / teiler)).Append(',').Append(F((a.Anchor.Y - a.Bounds.Y) / teiler));
             if (a.Tiefe is float tiefe) sb.Append(',').Append(F(tiefe / 64f));
             sb.Append(']');
         }
         return sb.Append(']').ToString();
     }
 
+    /// <summary>
+    /// <c>/ort/&lt;v&gt;.json</c> — ein Ort: Boden, Atlas, Aufsteller. Erst, wenn
+    /// beides da ist; dann neue Version der Karte. Unter <c>lock (server)</c>.
+    /// </summary>
+    private void PublishOrt(OrtBild b)
+    {
+        if (b.BodenUrl == "" || b.AtlasUrl == "") return;
+        b.V = this.kartenVersion;
+        var head = JsonSerializer.Serialize(new
+        {
+            name = b.Name,
+            breite = b.Breite,
+            hoehe = b.Hoehe,
+            draussen = b.Draussen,
+            rahmen = new[] { b.Rahmen.X, b.Rahmen.Y, b.Rahmen.Width, b.Rahmen.Height },
+            boden = new { url = b.BodenUrl, w = b.BodenW, h = b.BodenH, pxProKachel = b.BodenPx },
+            atlas = new { url = b.AtlasUrl, w = Abbild.AtlasBreite, h = b.AtlasH, pxProKachel = b.AtlasPx },
+        });
+        string json = head.Substring(0, head.Length - 1) + ",\"aufsteller\":" + b.AufstellerJson + "}";
+        this.server.Remove(b.JsonUrl);
+        b.JsonUrl = $"/ort/{b.V}.json";
+        this.server.Publish(b.JsonUrl, Encoding.UTF8.GetBytes(json), "application/json");
+        this.PublishKarte();
+    }
+
+    /// <summary>
+    /// <c>/karte.json</c> — welche Orte gezeigt werden und wo sie liegen
+    /// (Kacheln, bezogen auf den Ort der Figur). Unter <c>lock (server)</c>.
+    /// </summary>
     private void PublishKarte()
     {
-        var loc = Game1.currentLocation;
         var karte = new
         {
             v = this.kartenVersion,
             ort = this.ort,
-            breite = loc?.Map.Layers[0].LayerWidth ?? 0,
-            hoehe = loc?.Map.Layers[0].LayerHeight ?? 0,
-            draussen = loc?.IsOutdoors ?? true,
-            boden = new { url = this.bodenUrl, w = this.bodenW, h = this.bodenH, pxProKachel = this.bodenPx },
-            atlas = new { url = this.atlasUrl, w = Abbild.AtlasBreite, h = this.atlasH },
+            orte = this.orte.Select(b => new
+            {
+                name = b.Name,
+                ox = b.Ox,
+                oy = b.Oy,
+                breite = b.Breite,
+                hoehe = b.Hoehe,
+                draussen = b.Draussen,
+                rahmen = new[] { b.Rahmen.X, b.Rahmen.Y, b.Rahmen.Width, b.Rahmen.Height },
+                v = b.V,
+                url = b.JsonUrl,
+            }),
         };
-        string json = JsonSerializer.Serialize(karte);
-        json = json.Substring(0, json.Length - 1) + ",\"aufsteller\":" + this.aufstellerJson + "}";
-        this.server.Publish("/karte.json", Encoding.UTF8.GetBytes(json), "application/json");
+        this.server.Publish("/karte.json", Encoding.UTF8.GetBytes(JsonSerializer.Serialize(karte)), "application/json");
     }
 
     private string StatusJson(List<(Character Wer, Vector2 Fuss)> figuren)
@@ -371,6 +564,7 @@ public sealed class ModEntry : Mod
             y = MathF.Round(f.Fuss.Y / 64f, 3),
             z = i,
             ich = f.Wer == player,
+            o = this.ort,
             name = f.Wer.Name,
         });
         return JsonSerializer.Serialize(new
@@ -383,7 +577,18 @@ public sealed class ModEntry : Mod
             saison = Game1.currentSeason,
             richtung = player.FacingDirection,
             werkzeug = player.CurrentItem?.DisplayName,
-            ms = new { boden = Math.Round(this.msBoden, 1), atlas = Math.Round(this.msAtlas, 1), figuren = Math.Round(this.msFiguren, 2), aufsteller = this.anzahlAufsteller },
+            ms = new
+            {
+                boden = Math.Round(this.orte[0].MsBoden, 1),
+                atlas = Math.Round(this.orte[0].MsAtlas, 1),
+                figuren = Math.Round(this.msFiguren, 2),
+                fern = Math.Round(this.msFern, 2),
+                aufsteller = this.orte[0].Anzahl,
+                orte = this.orte.Count,
+                // Boden + Atlas aller Nachbarn, je einmal gezeichnet (nur bei Änderung).
+                nachbarn = Math.Round(this.orte.Skip(1).Sum(b => b.MsBoden + b.MsAtlas), 1),
+                aufstellerAlle = this.orte.Sum(b => b.Anzahl),
+            },
             menue = Game1.activeClickableMenu?.GetType().Name,
             zelle = new { w = Abbild.FigurW, h = Abbild.FigurH, ax = Abbild.FigurAx, ay = Abbild.FigurAy, spalten = Abbild.FigurSpalten },
             figuren = list,
