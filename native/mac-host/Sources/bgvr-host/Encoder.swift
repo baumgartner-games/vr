@@ -11,6 +11,8 @@ final class VideoEncoder {
     var fps = 90.0
     /// Low-Latency-Ratensteuerung von VideoToolbox (nur H.264).
     var lowLatency = true
+    /// kVTCompressionPropertyKey_Quality (0…1), nil = Voreinstellung.
+    var quality: Double? = nil
   }
 
   private var session: VTCompressionSession?
@@ -68,6 +70,9 @@ final class VideoEncoder {
       kVTCompressionPropertyKey_ProfileLevel,
       options.hevc ? kVTProfileLevel_HEVC_Main_AutoLevel : kVTProfileLevel_H264_High_AutoLevel)
     set(kVTCompressionPropertyKey_AverageBitRate, Int(options.mbps * 1e6))
+    // Ohne Vorgabe spart VideoToolbox bei ruhigen Bildern stark (2–5 von 40 Mbit/s) und zeichnet
+    // weich. Qualität hoch, die Bitrate bleibt die Obergrenze (Garry's Mod, 13.12.2026).
+    if let q = options.quality { set(kVTCompressionPropertyKey_Quality, q) }
     set(kVTCompressionPropertyKey_ExpectedFrameRate, options.fps)
     set(kVTCompressionPropertyKey_MaxKeyFrameInterval, 100_000)
     set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, 3600)

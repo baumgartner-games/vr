@@ -111,18 +111,10 @@ final class GmodSource: FrameSource {
     deliver?(out)
   }
 
-  /// Augen, mit denen das Spiel gerechnet hat: Orte und Drehung der Quest, Sichtfeld symmetrisch.
+  /// Augen, mit denen das Spiel gerechnet hat: Orte, Drehung und Sichtfeld genau wie von der Quest
+  /// (bgvr.lua rendert das asymmetrische Sichtfeld je Auge mit offcenter, ohne Rand).
   static func eyes(for pose: PoseIn, width: Int, height: Int) -> [EyeView] {
-    var tx: Float = 0, ty: Float = 0
-    for e in pose.eyes {
-      tx = max(tx, tanf(-e.fov[0]), tanf(e.fov[1]))
-      ty = max(ty, tanf(e.fov[2]), tanf(-e.fov[3]))
-    }
-    let aspect = Float(width / 2) / Float(max(1, height))
-    ty = max(ty, tx / aspect)
-    tx = ty * aspect
-    let ax = atanf(tx), ay = atanf(ty)
-    return pose.eyes.map { EyeView(pose: $0.pose, fov: [-ax, ax, ay, -ay]) }
+    pose.eyes
   }
 
   /// Streifen oben links: Weiß, Schwarz, dann 32 Blöcke (Bit 0 zuerst): Posennummer (16 Bit) und

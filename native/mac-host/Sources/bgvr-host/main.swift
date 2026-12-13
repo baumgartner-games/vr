@@ -10,7 +10,7 @@
 //   swift run -c release bgvr-host --menue               # Spiele-Menü: die Quest wählt, der Host startet
 //                                                        #   (spiele.json, docs/agents/spielemenue.md)
 //
-// Optionen: --eye=1024x1024 --fps=90 --mbps=40 --hevc --no-lowlatency --name=Mac --ws-port=47810
+// Optionen: --eye=1024x1024 --fps=90 --mbps=40 --quality=0.9 --hevc --no-lowlatency --name=Mac --ws-port=47810
 //           --chrome-raw (Chrome liefert Rohbilder, der Host kodiert; sonst kodiert Chrome selbst)
 import AppKit
 import CoreVideo
@@ -39,6 +39,7 @@ let fps = Double(args["fps"] ?? "90") ?? 90
 var encOptions = VideoEncoder.Options()
 encOptions.hevc = args["hevc"] != nil
 encOptions.mbps = Double(args["mbps"] ?? "40") ?? 40
+encOptions.quality = args["quality"].flatMap(Double.init)
 encOptions.fps = fps
 encOptions.lowLatency = args["no-lowlatency"] == nil
 let hostName = args["name"] ?? (Host.current().localizedName ?? "Mac")
@@ -176,6 +177,10 @@ final class HostLoop {
         client = from
         encoder.requestKey()
         print("[host] Quest verbunden: \(key)")
+        let deg = { (r: Float) in String(format: "%.1f", r * 180 / .pi) }
+        for (i, e) in pose.eyes.enumerated() where e.fov.count == 4 {
+          print("[host] Auge \(i == 0 ? "links" : "rechts"): Sichtfeld links \(deg(e.fov[0]))° rechts \(deg(e.fov[1]))° oben \(deg(e.fov[2]))° unten \(deg(e.fov[3]))°")
+        }
         sendMenu(force: true)
       }
       poses += 1

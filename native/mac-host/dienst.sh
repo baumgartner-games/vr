@@ -112,6 +112,7 @@ cat > "$PLIST" <<EOF
     <string>$APP/Contents/MacOS/bgvr-host</string>
     <string>--menue</string>
     <string>--hevc</string>
+    <string>--quality=0.9</string>
     <string>--spiele=$DATA/spiele.json</string>
     <string>--repo=$REPO</string>
   </array>
