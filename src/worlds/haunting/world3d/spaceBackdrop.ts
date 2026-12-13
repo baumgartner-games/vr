@@ -57,10 +57,19 @@ export function backdropCentre(spec: HouseSpec): { x: number; z: number } {
 }
 
 export function buildSpaceBackdrop(spec: HouseSpec): THREE.Group {
+  const centre = backdropCentre(spec);
+  return buildStarDome(centre.x, centre.z, spec.seed || 1);
+}
+
+/**
+ * **Die Kugel mit den Sternen um einen Punkt** — dasselbe All für jede Welt,
+ * die eines braucht: die Station von _Haunting_ und die Raumstation des
+ * Shooters (`shooter/OrbitwerkWorld.ts`). Zwei Zeichenaufrufe.
+ */
+export function buildStarDome(x: number, z: number, seed: number): THREE.Group {
   const group = new THREE.Group();
   group.name = 'station-space';
-  const centre = backdropCentre(spec);
-  group.position.set(centre.x, 0, centre.z);
+  group.position.set(x, 0, z);
 
   const dome = new THREE.Mesh(
     new THREE.SphereGeometry(SPACE_RADIUS, 24, 12),
@@ -75,7 +84,7 @@ export function buildSpaceBackdrop(spec: HouseSpec): THREE.Group {
   dome.renderOrder = 1;
   group.add(dome);
 
-  const random = mulberry(spec.seed || 1);
+  const random = mulberry(seed);
   const positions = new Float32Array(STAR_COUNT * 3);
   const colors = new Float32Array(STAR_COUNT * 3);
   const tint = new THREE.Color();

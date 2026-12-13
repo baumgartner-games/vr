@@ -53,6 +53,29 @@ function space(
 }
 
 /**
+ * **Ein Stück aus dem Prototyp-Paket** im Maßstab des Regals (0,5) — Fass,
+ * Werkbank, Waffenständer: was in einer Station herumsteht und in _Space Base
+ * Bits_ fehlt.
+ */
+function proto(
+  id: string,
+  label: string,
+  file: string,
+  tiles: readonly [number, number],
+  aka: readonly string[],
+): GameElement {
+  return {
+    id,
+    label,
+    aka: [...aka, 'Station', 'Prototyp'],
+    tiles,
+    height: BODY,
+    kind: null,
+    parts: [{ model: `prototype-bits/${file}.glb` }],
+  };
+}
+
+/**
  * **Der Schutzschrank aus _Haunting_** — der Spind, in dem man sich
  * versteckt (`haunting/world3d/stationProps.LOCKER_MODEL`). Gewünscht:
  * _„aus haunting den locker (schrank) in welchem man sich verstecken kann
@@ -302,6 +325,11 @@ export const SPACE_ELEMENTS: readonly GameElement[] = [
   space('space-containers-b', 'Behälter B', 'containers_B', [1, 1]), // 1,00 × 0,40 × 1,00
   space('space-containers-c', 'Behälter C', 'containers_C', [1, 1]), // 1,00 × 0,40 × 1,00
   space('space-containers-d', 'Behälter D', 'containers_D', [1, 1]), // 1,00 × 0,40 × 1,00
+  // Aus dem Prototyp-Paket, für den Shooter _Orbitwerk_ (`shooter/orbitwerkMap.ts`):
+  // Fass, Werkbank und Waffenständer einer Station, im Maßstab des Regals.
+  proto('space-barrel', 'Stationsfass', 'Barrel_A', [1, 1], ['Fass', 'Tonne']), // 0,50 × 0,50 × 0,50
+  proto('space-workbench', 'Werkbank', 'Workbench_Decorated', [2, 1], ['Werkbank', 'Tisch']), // 1,50 × 1,30 × 0,75
+  proto('space-weaponrack', 'Waffenständer', 'Weaponrack_Decorated', [1, 1], ['Waffen', 'Ständer']), // 0,70 × 0,90 × 0,47
   // Fahrzeuge
   space('space-dropship', 'Landungsschiff', 'dropship', [6, 5]), // 6,00 × 2,60 × 4,60
   space('space-dropship-packed', 'Landungsschiff, beladen', 'dropship_packed', [5, 5]), // 4,46 × 4,45 × 4,60
@@ -418,6 +446,9 @@ const SPACE_GROUPS: Readonly<Record<string, readonly string[]>> = {
     'space-containers-b',
     'space-containers-c',
     'space-containers-d',
+    'space-barrel',
+    'space-workbench',
+    'space-weaponrack',
   ],
   vehicles: [
     'space-dropship',

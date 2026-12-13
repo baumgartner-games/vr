@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { playTone } from '../../core/Audio';
 import { kaykitModel } from '../../core/kaykitModel';
 import { kaykitFitHeight } from '../../core/kaykitHeight';
@@ -12,9 +13,10 @@ import { findEffect, scaleEffect } from '../effects/effectKinds';
 import type { ElementSpot } from '../elements/elementPlace';
 import { FurnishedWorld } from '../grid/FurnishedWorld';
 import type { GridPlan } from '../grid/gridPlan';
+import type { PlanSolid, PlanSolidKind } from '../grid/solids';
 import { damageFor } from '../npc/npcHit';
 import { shelfKind } from '../npc/npcKinds';
-import { createSky } from '../shared/environment';
+import { buildStarDome, SPACE_COLOR } from '../haunting/world3d/spaceBackdrop';
 import type { PlateTile } from '../shared/plateField';
 import { ShooterBots, type Bot } from './ShooterBots';
 import {
@@ -33,9 +35,14 @@ import {
 import {
   DEFENDER_POSTS,
   GROUND,
+  OPEN,
+  PLANT_SPOTS,
   SPAWNS,
   SPOTS,
+  STOREY,
+  isTall,
   mapWalls,
+  orbitwerkPlan,
   plateAt,
   roofed,
   siteAt,
@@ -43,36 +50,42 @@ import {
   type SiteId,
   type Team,
   type TilePoint,
-  wuestenhofPlan,
-} from './wuestenhofMap';
+} from './orbitwerkMap';
 
 /**
- * **Wüstenhof** — ein taktischer Shooter in einer eigenen kleinen
- * Wüstenstadt (`wuestenhofMap.ts`).
+ * **Orbitwerk** — ein taktischer Shooter auf einer eigenen Raumstation
+ * (`orbitwerkMap.ts`), Nachfolger des _Wüstenhofs_.
  *
  * Gewünscht: _„Ich würde gerne zudem ein shooting spiel haben wollen wie bei
- * de dust 2"_ — dasselbe Genre, nicht dieselbe Karte. Der Spieler greift mit
- * zwei Bots an, fünf Bots verteidigen. Eine Runde:
+ * de dust 2"_ — dasselbe Genre, nicht dieselbe Karte — und danach _„statt
+ * Wüste ein Weltraum-Shooter"_. Der Spieler greift mit zwei Bots an, fünf
+ * Bots verteidigen. Eine Runde:
  *
  * 1. **Aufstellen** (`FREEZE_TIME`): alle im Lager, niemand läuft. Die
  *    Mitspieler sagen, welcher Platz der Plan ist (A oder B).
  * 2. **Kampf** (`ROUND_TIME`): Die Verteidiger beziehen ihre Posten — zwei je
- *    Platz, einer am Torplatz — und rücken nach, wo ein Angreifer
- *    gesehen wird. Auf einem Sprengplatz legt `A` (am Schirm `E`) die Bombe,
- *    drei Sekunden lang ohne den Platz zu verlassen.
- * 3. **Bombe liegt** (`BOMB_TIME`): Alle Verteidiger laufen zur Bombe; wer
- *    fünf Sekunden ungestört daneben steht, entschärft sie.
+ *    Platz, einer oben auf der Galerie — und rücken nach, wo ein Angreifer
+ *    gesehen wird. Auf einem Sprengplatz legt `A` (am Schirm `E`) die
+ *    Sprengladung, drei Sekunden lang ohne den Platz zu verlassen; ein
+ *    Mitspieler, der ungestört auf dem Platz steht, legt sie auch.
+ * 3. **Ladung liegt** (`BOMB_TIME`): Alle Verteidiger laufen hin; wer fünf
+ *    Sekunden ungestört daneben steht, entschärft sie.
  * 4. **Entschieden**: Angreifer gewinnen mit dem Knall oder wenn alle
- *    Verteidiger liegen; Verteidiger, wenn der Spieler fällt, die Zeit ohne
- *    Bombe abläuft oder entschärft ist. Nach `OVER_TIME` geht es weiter.
+ *    Verteidiger liegen; Verteidiger, wenn alle Angreifer liegen, die Zeit
+ *    ohne Ladung abläuft oder entschärft ist. Nach `OVER_TIME` geht es weiter.
  *
  * **Anzeige**: eine Tafel am Blick (Leben, Uhr, Gegner — an der Kamera wie
  * die Treffer-Zeilen des Schießstands, `ui/ScoreHud.LAYER_HUD`), Meldungen
- * über `announce`, und die Seite _Wüstenhof_ im einen Menü (Runde neu,
+ * über `announce`, und die Seite _Orbitwerk_ im einen Menü (Runde neu,
  * Schwierigkeit, Mitspieler, Spielstand). Die Pistole hängt am Gürtel wie im
  * Schießstand; Kopf zählt vierfach (`npc/npcHit.ts`).
+ *
+ * **Aussehen**: die Stationswände aus _Haunting_, Fenster ins All mit
+ * Sternen und einem Planeten (`buildSpace`), Leuchtstreifen unter den Decken
+ * (`buildLightStrips`, ein Zeichenaufruf, kein Licht). Die Zahl der Lichter
+ * bleibt die der Welt und ändert sich zur Laufzeit nie (`performance.md`).
  */
-export class WuestenhofWorld extends FurnishedWorld {
+export class OrbitwerkWorld extends FurnishedWorld {
   private bots: ShooterBots | null = null;
   private hud: TextPlane | null = null;
   private hudCamera: THREE.Camera | null = null;
@@ -99,17 +112,21 @@ export class WuestenhofWorld extends FurnishedWorld {
   private defuseTold = false;
   private rotatedTo: SiteId | null = null;
   private blasts: Burst[] = [];
+  /** Wie lange ein Mitspieler schon ungestört auf einem Platz steht. */
+  private allyPlant = 0;
+  private strips: THREE.Mesh | null = null;
+  private ceilingMaterial: THREE.MeshStandardMaterial | null = null;
 
   protected override worldId(): string {
-    return 'wuestenhof';
+    return 'orbitwerk';
   }
 
   protected override editorTitle(): string {
-    return 'Wüstenhof';
+    return 'Orbitwerk';
   }
 
   protected override layout(): GridPlan {
-    return wuestenhofPlan();
+    return orbitwerkPlan();
   }
 
   /** Hier steht nichts außerhalb des Plans — die Bots planen auf ihm. */
@@ -121,12 +138,45 @@ export class WuestenhofWorld extends FurnishedWorld {
     return plateAt(tile.col, tile.row, tile.level);
   }
 
+  /**
+   * **Die Töne der Station aus _Haunting_** — vor allem der Boden: Die
+   * Decken und der Boden von Galerie und Oberem Gang sind Bodenquader des
+   * Plans (`orbitwerkMap.plateAt`), dunkles Stahlblau; die Läufe im Ton der
+   * Türen.
+   */
+  protected override tint(): Partial<Record<PlanSolidKind, number>> {
+    return { floor: 0x3a4b58, wall: 0x8b9099, wood: 0x4c6370, door: 0x536d7b };
+  }
+
+  /**
+   * **Die Decken leuchten ein wenig selbst.** Ihre Unterseite sieht kein
+   * Richtungslicht, nur den dunklen Boden der Halbkugel — sie wäre schwarz
+   * wie das All dahinter, und ein Gang sähe aus wie ein Graben. Ein eigenes
+   * Material mit etwas Eigenleuchten, kein Licht mehr in der Szene.
+   */
+  protected override solidMaterial(solid: PlanSolid): THREE.Material {
+    if (solid.kind !== 'floor' || (solid.level ?? 0) < 1) return super.solidMaterial(solid);
+    this.ceilingMaterial ??= new THREE.MeshStandardMaterial({
+      color: 0x5d6976,
+      emissive: 0x2a323c,
+      roughness: 0.85,
+      metalness: 0.2,
+    });
+    return this.ceilingMaterial;
+  }
+
+  /** Das All hinter den Fenstern — dasselbe Nachtblau wie in _Haunting_. */
   protected override skyColor(): number {
-    return 0xf3dcb0;
+    return SPACE_COLOR;
+  }
+
+  /** Kein Horizont: Draußen ist nichts. */
+  protected override horizonColor(): number | null {
+    return null;
   }
 
   protected override welcome(): string {
-    return 'Wüstenhof · Pistole am Gürtel · auf Platz A oder B legt A die Bombe · Menü → Wüstenhof';
+    return 'Orbitwerk · Pistole am Gürtel · auf Platz A oder B legt A die Sprengladung · Menü → Orbitwerk';
   }
 
   protected override beltLoadout(): ReadonlyArray<readonly [string, Handedness]> {
@@ -137,7 +187,7 @@ export class WuestenhofWorld extends FurnishedWorld {
     return tileCentre(SPAWNS.attack[0]!);
   }
 
-  /** Nach Norden, zur Stadt. */
+  /** Nach Norden, aus dem Hangar in die Station. */
   protected override spawnYaw(): number {
     return 0;
   }
@@ -153,7 +203,112 @@ export class WuestenhofWorld extends FurnishedWorld {
 
   protected override buildEnvironment(): void {
     super.buildEnvironment();
-    this.root.add(createSky(0xe7b77a, 0xfbeed2));
+    this.buildSpace();
+    this.buildLightStrips();
+  }
+
+  /**
+   * **Das All um die Station** — die Sternenkugel aus _Haunting_
+   * (`buildStarDome`) und ein Planet im Südwesten, den man aus dem
+   * Fernsichtgang, der Reaktorhalle und dem Hangar sieht. Der Planet ist eine
+   * Kugel mit fest eingerechneter Beleuchtung (Eckfarben, kein Licht) und
+   * einem Dunstring — zusammen zwei Zeichenaufrufe mehr als die Sterne.
+   */
+  private buildSpace(): void {
+    const g = GROUND;
+    const space = buildStarDome(g.x + g.w / 2, g.z + g.d / 2, 7);
+    space.name = 'orbitwerk-space';
+    const planet = new THREE.SphereGeometry(70, 48, 24);
+    const sun = new THREE.Vector3(0.8, 0.35, 0.5).normalize();
+    const day = new THREE.Color(0x5fa0d8);
+    const dusk = new THREE.Color(0x2c4a7a);
+    const night = new THREE.Color(0x070d1c);
+    const band = new THREE.Color(0xd7e7f5);
+    const colors: number[] = [];
+    const n = new THREE.Vector3();
+    const c = new THREE.Color();
+    const normals = planet.getAttribute('normal');
+    for (let i = 0; i < normals.count; i++) {
+      n.fromBufferAttribute(normals, i);
+      const light = n.dot(sun);
+      if (light > 0.15) c.copy(dusk).lerp(day, Math.min(1, (light - 0.15) / 0.6));
+      else c.copy(night).lerp(dusk, Math.max(0, (light + 0.25) / 0.4));
+      // Wolkenbänder: ein paar helle Streifen nach Breite, nur auf der Tagseite.
+      const cloud = Math.max(0, Math.sin(n.y * 9 + Math.sin(n.x * 4) * 1.5));
+      c.lerp(band, cloud * cloud * 0.35 * Math.max(0, light));
+      colors.push(c.r, c.g, c.b);
+    }
+    planet.setAttribute('color', new THREE.Float32BufferAttribute(colors, 3));
+    const ball = new THREE.Mesh(
+      planet,
+      new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, toneMapped: false }),
+    );
+    ball.name = 'orbitwerk-planet';
+    // Von der Mitte der Station aus im Südwesten, etwas unter dem Horizont.
+    ball.position.set(-170, -25, 150);
+    ball.renderOrder = 3;
+    const haze = new THREE.Mesh(
+      new THREE.SphereGeometry(74, 48, 24),
+      new THREE.MeshBasicMaterial({
+        color: 0x6fb6ff,
+        transparent: true,
+        opacity: 0.16,
+        side: THREE.BackSide,
+        fog: false,
+        toneMapped: false,
+        depthWrite: false,
+      }),
+    );
+    haze.name = 'orbitwerk-haze';
+    haze.position.copy(ball.position);
+    haze.renderOrder = 4;
+    space.add(ball, haze);
+    space.updateMatrixWorld(true);
+    space.matrixAutoUpdate = false;
+    for (const child of space.children) child.matrixAutoUpdate = false;
+    this.root.add(space);
+  }
+
+  /**
+   * **Leuchtstreifen unter den Decken** — je Raum einer längs seiner
+   * längeren Seite (in breiten Räumen zwei), knapp unter der Decke, in den
+   * hohen Räumen unter der hohen. Alle in **einem** Netz mit einem
+   * unbeleuchteten Material: ein Zeichenaufruf, und kein Licht mehr in der
+   * Szene.
+   */
+  private buildLightStrips(): void {
+    const parts: THREE.BufferGeometry[] = [];
+    for (const rect of OPEN) {
+      if (rect.w < 2 || rect.d < 2) continue;
+      const tall = isTall(rect.x, rect.z);
+      // Unter der Decke: Ihr Quader ist 0,30 m dick und endet oben auf der Etage.
+      const y = (tall ? 2 * STOREY : STOREY) - 0.33;
+      const alongX = rect.w >= rect.d;
+      const length = (alongX ? rect.w : rect.d) - 0.8;
+      const lanes = (alongX ? rect.d : rect.w) >= 6 ? [-0.25, 0.25] : [0];
+      for (const lane of lanes) {
+        const strip = new THREE.BoxGeometry(alongX ? length : 0.14, 0.04, alongX ? 0.14 : length);
+        const across = (alongX ? rect.d : rect.w) * lane;
+        strip.translate(
+          rect.x + rect.w / 2 + (alongX ? 0 : across),
+          y,
+          rect.z + rect.d / 2 + (alongX ? across : 0),
+        );
+        parts.push(strip);
+      }
+    }
+    const merged = mergeGeometries(parts, false);
+    for (const part of parts) part.dispose();
+    if (!merged) return;
+    const strips = new THREE.Mesh(
+      merged,
+      new THREE.MeshBasicMaterial({ color: 0xc8f4ff, toneMapped: false }),
+    );
+    strips.name = 'orbitwerk-light-strips';
+    strips.updateMatrixWorld(true);
+    strips.matrixAutoUpdate = false;
+    this.root.add(strips);
+    this.strips = strips;
   }
 
   /** Die Möbel, die Wände aus dem Regal, die Bots — und die erste Runde. */
@@ -212,7 +367,11 @@ export class WuestenhofWorld extends FurnishedWorld {
     // **`A` gehört dem Legen**, solange man auf einem Platz steht — sonst
     // spränge man (`PlayerRig.useCandidate`).
     if (this.canPlantHere(feet)) ctx.rig.useCandidate = true;
+    if (this.phase === 'live' && this.plant <= 0) this.stepAllyPlant(dt);
     this.drawHud();
+    // Von oben ist die Decke aufgeschnitten (`core/cutaway.ts`) — dann
+    // hingen die Leuchtstreifen frei im Bild.
+    if (this.strips) this.strips.visible = !ctx.topDown;
   }
 
   private stepPhase(dt: number, feet: THREE.Vector3 | null): void {
@@ -230,6 +389,8 @@ export class WuestenhofWorld extends FurnishedWorld {
         this.stepPlant(dt, feet);
         if (this.phase !== 'live') return;
         if (bots.alive('defend').length === 0) this.end('attack', 'Alle Verteidiger liegen');
+        else if (this.health <= 0 && bots.alive('attack').length === 0)
+          this.end('defend', 'Alle Angreifer liegen');
         else if (this.clock <= 0) this.end('defend', 'Die Zeit ist um');
         return;
       case 'planted':
@@ -241,7 +402,7 @@ export class WuestenhofWorld extends FurnishedWorld {
     }
   }
 
-  /** Ob `A` hier die Bombe legen würde. */
+  /** Ob `A` hier die Sprengladung legen würde. */
   private canPlantHere(feet: THREE.Vector3 | null): boolean {
     return this.phase === 'live' && this.health > 0 && !!feet && siteAt(feet.x, feet.z) !== null;
   }
@@ -256,7 +417,9 @@ export class WuestenhofWorld extends FurnishedWorld {
       if (this.plant <= 0) {
         this.plant = 0.0001;
         this.plantSite = siteAt(feet!.x, feet!.z);
-        this.announce(`Bombe wird gelegt … ${PLANT_TIME} s auf Platz ${this.plantSite} bleiben`);
+        this.announce(
+          `Sprengladung wird gelegt … ${PLANT_TIME} s auf Platz ${this.plantSite} bleiben`,
+        );
       }
       return true;
     }
@@ -278,6 +441,29 @@ export class WuestenhofWorld extends FurnishedWorld {
     this.placeBomb(feet.clone(), here!);
   }
 
+  /**
+   * **Ein Mitspieler legt** — wer ungestört (kein Gegner im Visier) unten auf
+   * einem Platz steht, legt die Ladung nach derselben Zeit wie der Spieler.
+   * Damit ist die Runde nicht verloren, nur weil der Spieler gefallen ist.
+   */
+  private stepAllyPlant(dt: number): void {
+    const planter = this.bots!.alive('attack').find((bot) => {
+      if (bot.target) return false;
+      const at = bot.npc.feet(_probe);
+      return at.y < 0.5 && siteAt(at.x, at.z) !== null;
+    });
+    if (!planter) {
+      this.allyPlant = 0;
+      return;
+    }
+    if (this.allyPlant === 0) this.announce(`${planter.name} legt die Sprengladung …`);
+    this.allyPlant += dt;
+    if (this.allyPlant < PLANT_TIME) return;
+    this.allyPlant = 0;
+    const at = planter.npc.feet(new THREE.Vector3()).setY(0);
+    this.placeBomb(at, siteAt(at.x, at.z)!);
+  }
+
   private placeBomb(at: THREE.Vector3, site: SiteId): void {
     this.phase = 'planted';
     this.clock = BOMB_TIME;
@@ -286,9 +472,9 @@ export class WuestenhofWorld extends FurnishedWorld {
     this.bombBeep = 0;
     this.defuse = 0;
     this.defuseTold = false;
-    this.announce(`Bombe liegt auf Platz ${site} — ${BOMB_TIME} s halten!`);
+    this.announce(`Sprengladung liegt am ${SITE_NAME[site]} — ${BOMB_TIME} s halten!`);
     playTone({ type: 'square', from: 900, to: 900, duration: 0.15, gain: 0.05 });
-    // Alle Verteidiger zur Bombe, die Mitspieler daneben in Deckung.
+    // Alle Verteidiger zur Ladung, die Mitspieler daneben in Deckung.
     for (const bot of this.bots!.list) {
       bot.goal = at.clone();
       bot.reach = bot.team === 'defend' ? 0.9 : 3;
@@ -296,7 +482,7 @@ export class WuestenhofWorld extends FurnishedWorld {
     void this.showBomb(at);
   }
 
-  /** Das Bild der Bombe — ein Rohmodell nur zum Ansehen, ohne Körper. */
+  /** Das Bild der Ladung — ein Rohmodell nur zum Ansehen, ohne Körper. */
   private async showBomb(at: THREE.Vector3): Promise<void> {
     const round = this.round;
     const model = await kaykitModel(BOMB_MODEL);
@@ -315,17 +501,16 @@ export class WuestenhofWorld extends FurnishedWorld {
       this.bombBeep = this.clock > 10 ? 1 : this.clock > 4 ? 0.5 : 0.25;
       playTone({ type: 'sine', from: 1400, to: 1400, duration: 0.06, gain: 0.03 });
     }
-    if (this.health <= 0) return;
-    // Wer ungestört neben der Bombe steht, entschärft — einer reicht.
+    // Wer ungestört neben der Ladung steht, entschärft — einer reicht.
     const defuser = this.bots!.alive('defend').find(
       (bot) => !bot.target && bot.npc.feet(_probe).distanceTo(bomb) < 1.5,
     );
     if (defuser) {
-      if (!this.defuseTold) this.announce(`${defuser.name} entschärft die Bombe!`);
+      if (!this.defuseTold) this.announce(`${defuser.name} entschärft die Sprengladung!`);
       this.defuseTold = true;
       this.defuse += dt;
       if (this.defuse >= DEFUSE_TIME) {
-        this.end('defend', 'Die Bombe ist entschärft');
+        this.end('defend', 'Die Sprengladung ist entschärft');
         return;
       }
     } else this.defuse = 0;
@@ -346,7 +531,7 @@ export class WuestenhofWorld extends FurnishedWorld {
         if (bot.npc.damage(500)) bot.npc.unbody();
     const feet = this.playerFeet(_feet);
     if (feet && feet.distanceTo(at) < 6) this.health = 0;
-    this.end('attack', `Die Bombe auf Platz ${this.bombSite} ist hochgegangen`);
+    this.end('attack', `Der ${SITE_NAME[this.bombSite ?? 'A']} ist hochgegangen`);
   }
 
   private stepBlasts(dt: number): void {
@@ -394,6 +579,7 @@ export class WuestenhofWorld extends FurnishedWorld {
     this.result = '';
     this.health = PLAYER_HEALTH;
     this.plant = 0;
+    this.allyPlant = 0;
     this.bombAt = null;
     this.bombSite = null;
     this.defuse = 0;
@@ -417,7 +603,7 @@ export class WuestenhofWorld extends FurnishedWorld {
       if (npc) bots.add(npc, 'defend', `Wache ${index + 1}`, post);
     });
     if (this.allies) {
-      const centre = siteCentre(this.plan);
+      const spots = PLANT_SPOTS[this.plan];
       [1, 2].forEach((slot, index) => {
         const npc = director.spawn({
           kind: shelfKind(ALLY_FIGURE),
@@ -428,7 +614,7 @@ export class WuestenhofWorld extends FurnishedWorld {
         });
         if (!npc) return;
         const bot = bots.add(npc, 'attack', `Mitspieler ${index + 1}`, null);
-        bot.goal = new THREE.Vector3(centre.x + (index ? 1.5 : -1.5), 0, centre.z);
+        bot.goal = tileCentre(spots[index % spots.length]!);
         bot.reach = 1.2;
       });
     }
@@ -449,7 +635,10 @@ export class WuestenhofWorld extends FurnishedWorld {
     for (const side of ['left', 'right'] as const) ctx?.input.get(side)?.pulse(0.7, 70);
     playTone({ type: 'sawtooth', from: 240, to: 110, duration: 0.12, gain: 0.05 });
     if (this.health > 0) return;
-    this.end('defend', 'Du bist gefallen');
+    // Leben die Mitspieler noch, geht die Runde ohne den Spieler weiter.
+    if (this.bots && this.bots.alive('attack').length > 0)
+      this.announce('Du bist gefallen — die Mitspieler machen weiter');
+    else this.end('defend', 'Du bist gefallen');
   }
 
   private botFallen(bot: Bot, by: Bot): void {
@@ -527,11 +716,11 @@ export class WuestenhofWorld extends FurnishedWorld {
       height: 0.075,
       title: '',
       body: '',
-      accent: 0xffc857,
-      background: 'rgba(30, 20, 8, 0.55)',
+      accent: 0x7fe3ff,
+      background: 'rgba(6, 14, 28, 0.6)',
       align: 'center',
     });
-    hud.name = 'wuestenhof-hud';
+    hud.name = 'orbitwerk-hud';
     hud.position.set(0, -0.3, -1);
     hud.material.depthTest = false;
     hud.material.depthWrite = false;
@@ -557,16 +746,19 @@ export class WuestenhofWorld extends FurnishedWorld {
     if (this.phase === 'freeze')
       body = `Runde ${this.round} · Plan: Platz ${this.plan} · gleich geht's los`;
     else if (this.phase === 'over') body = this.result;
-    else if (this.plant > 0) body = `Bombe wird gelegt … ${(PLANT_TIME - this.plant).toFixed(1)} s`;
+    else if (this.plant > 0)
+      body = `Ladung wird gelegt … ${(PLANT_TIME - this.plant).toFixed(1)} s`;
+    else if (this.allyPlant > 0)
+      body = `Mitspieler legt … ${(PLANT_TIME - this.allyPlant).toFixed(1)} s`;
     else if (this.phase === 'planted')
-      body = `Bombe auf ${this.bombSite}${this.defuse > 0 ? ' · wird entschärft!' : ''} · Gegner ${foes} · ihr ${friends}`;
+      body = `Ladung auf ${this.bombSite}${this.defuse > 0 ? ' · wird entschärft!' : ''} · Gegner ${foes} · ihr ${friends}`;
     else body = `Plan ${this.plan} · Gegner ${foes}/5 · ihr ${friends}`;
     const accent =
       this.health <= 40 && this.phase !== 'over'
         ? 0xff5a4a
         : this.phase === 'planted'
           ? 0xff9a3c
-          : 0xffc857;
+          : 0x7fe3ff;
     hud.setText(title, body, accent);
   }
 
@@ -576,21 +768,21 @@ export class WuestenhofWorld extends FurnishedWorld {
     return [this.gameMenu(), ...super.menu()];
   }
 
-  /** **Die Seite _Wüstenhof_** im einen Menü — Runde, Schwierigkeit, Mitspieler. */
+  /** **Die Seite _Orbitwerk_** im einen Menü — Runde, Schwierigkeit, Mitspieler. */
   private gameMenu(): MenuEntry {
     const ctx = this.context;
     const close = (): void => ctx?.menu.toggle(false);
     const refresh = (): void => ctx?.refreshWorldMenu();
     const order: Skill[] = ['easy', 'normal', 'hard'];
     return {
-      id: 'wuestenhof',
-      label: 'Wüstenhof',
+      id: 'orbitwerk',
+      label: 'Orbitwerk',
       sub: `Runde ${this.round} · Angreifer ${this.score.attack} : ${this.score.defend} Verteidiger`,
       icon: 'pistol',
       accent: ACCENT,
       children: [
         {
-          id: 'wuestenhof:restart',
+          id: 'orbitwerk:restart',
           label: 'Runde neu starten',
           sub: 'Alle zurück ins Lager, volle Leben, neuer Plan',
           icon: 'reset',
@@ -601,7 +793,7 @@ export class WuestenhofWorld extends FurnishedWorld {
           },
         },
         {
-          id: 'wuestenhof:skill',
+          id: 'orbitwerk:skill',
           label: `Gegner: ${SKILLS[this.skill].label}`,
           sub: 'Wie gut die Bots zielen und wie schnell sie reagieren',
           icon: 'npc',
@@ -613,7 +805,7 @@ export class WuestenhofWorld extends FurnishedWorld {
           },
         },
         {
-          id: 'wuestenhof:allies',
+          id: 'orbitwerk:allies',
           label: 'Zwei Mitspieler',
           sub: 'Ab der nächsten Runde — ohne sie greifst du allein an',
           icon: 'npc',
@@ -625,7 +817,7 @@ export class WuestenhofWorld extends FurnishedWorld {
           },
         },
         {
-          id: 'wuestenhof:score',
+          id: 'orbitwerk:score',
           label: 'Spielstand auf 0 : 0',
           sub: `Jetzt ${this.score.attack} : ${this.score.defend}`,
           icon: 'stopwatch',
@@ -639,12 +831,12 @@ export class WuestenhofWorld extends FurnishedWorld {
           },
         },
         {
-          id: 'wuestenhof:help',
+          id: 'orbitwerk:help',
           label: 'So wird gespielt',
           sub:
-            'Du greifst an. Auf Platz A (rote Fahne) oder B (blaue Fahne) legt A bzw. E die Bombe — 3 s auf dem Platz bleiben. ' +
-            'Gewonnen: Bombe geht hoch oder alle fünf Verteidiger liegen. Verloren: du fällst, die Zeit läuft ab oder sie entschärfen. ' +
-            'Wege: im Westen der lange Gang nach A, durch das Tor der Mitte und die Treppe hinauf über den Steg nach A, im Osten die Stollen nach B. ' +
+            'Du greifst vom Hangar aus an. In der Reaktorhalle (A) oder im Rechenkern (B) legt A bzw. E die Sprengladung — 3 s auf dem Platz bleiben; deine Mitspieler legen auch. ' +
+            'Gewonnen: die Ladung geht hoch oder alle fünf Verteidiger liegen. Verloren: alle Angreifer liegen, die Zeit läuft ab oder sie entschärfen. ' +
+            'Wege: im Westen der Fernsichtgang an den Fenstern entlang nach A, durch das Schott der Mitte in die Zentralhalle, die Rampe hinauf auf die Galerie und durch den Oberen Gang nach A, im Osten die Wartungsschächte nach B. ' +
             'Kopftreffer zählen vierfach. B/Y startet die Runde neu.',
           icon: 'sign',
           accent: ACCENT,
@@ -667,21 +859,29 @@ export class WuestenhofWorld extends FurnishedWorld {
     for (const burst of this.blasts) burst.dispose();
     this.blasts = [];
     this.bombView = null;
+    this.strips?.geometry.dispose();
+    (this.strips?.material as THREE.Material | undefined)?.dispose();
+    this.strips = null;
     super.dispose(ctx);
+    this.ceilingMaterial?.dispose();
+    this.ceilingMaterial = null;
   }
 }
 
-const ACCENT = 0xe0a050;
-/** Die Verteidiger: der Schütze aus _Mystery Monthly_ 6. */
-const DEFENDER_FIGURE = 'mystery-monthly-6/10-april-2026-marksman/characters/Marksman.glb';
-/** Die Mitspieler: der Spielzeugsoldat aus demselben Paket. */
-const ALLY_FIGURE = 'mystery-monthly-6/6-december-2025-toy-soldier/characters/ToySoldier.glb';
-/** Die Bombe: das schwarze Modell aus _Platformer_. */
-const BOMB_MODEL = 'platformer/neutral/bomb.glb';
+const ACCENT = 0x65c8e5;
+/** Die Verteidiger: der Roboter aus _Mystery Monthly_ 4 (in _Haunting_ das Monster). */
+const DEFENDER_FIGURE = 'mystery-monthly-4/12-june-2024-robot/characters/Robot_Two.glb';
+/** Die Mitspieler: der Space Ranger aus demselben Paket (in _Haunting_ der Techniker). */
+const ALLY_FIGURE = 'mystery-monthly-4/7-january-2024-space-ranger/character/SpaceRanger.glb';
+/** Die Sprengladung: das Dynamit aus _Block Bits_. */
+const BOMB_MODEL = 'block-bits/dynamite.glb';
+/** Wie die Plätze in den Meldungen heißen. */
+const SITE_NAME: Readonly<Record<SiteId, string>> = { A: 'Reaktor (A)', B: 'Rechenkern (B)' };
 
 const _feet = new THREE.Vector3();
 const _probe = new THREE.Vector3();
 
+/** Die Mitte einer Kachel, auf ihrer Etage (Galerie: 2,80 m). */
 function tileCentre(at: TilePoint): THREE.Vector3 {
-  return new THREE.Vector3(at.x + 0.5, 0, at.z + 0.5);
+  return new THREE.Vector3(at.x + 0.5, (at.level ?? 0) * STOREY, at.z + 0.5);
 }

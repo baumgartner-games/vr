@@ -6,7 +6,7 @@ import {
   type WorldMeta,
 } from './worldFile';
 import { worldFileName } from './worldFile';
-import { WORLD_ALIASES } from '../index';
+import { WORLD_ALIASES, WORLD_REBUILT } from '../index';
 import type { GridPlan } from './gridPlan';
 
 /**
@@ -96,6 +96,11 @@ function adoptFormer(id: string): void {
       if (now !== id) continue;
       const text = store.getItem(worldKey(former));
       if (text === null) continue;
+      // Neu gebaut (`WORLD_REBUILT`): Der alte Stand gehört zu einer anderen Karte.
+      if (WORLD_REBUILT.has(former)) {
+        store.removeItem(worldKey(former));
+        continue;
+      }
       store.setItem(worldKey(id), text);
       store.removeItem(worldKey(former));
       return;

@@ -181,17 +181,17 @@ export const WORLDS: WorldDefinition[] = [
     load: async () => new (await import('./hexland/HexlandWorld')).HexlandWorld(),
   },
   {
-    id: 'wuestenhof',
-    title: 'Wüstenhof',
-    tagline: 'Taktischer Shooter: Bombe legen oder verteidigen',
+    id: 'orbitwerk',
+    title: 'Orbitwerk',
+    tagline: 'Taktischer Shooter auf einer Raumstation',
     description:
-      'Eine Wüstenstadt aus Lehmwänden mit zwei Lagern an den Enden und zwei Sprengplätzen: ein langer Gang mit weiter Sicht nach A, ein Steg über der Mitte zu A, überdachte Stollen nach B, eine Mitte mit Tor, Doppeltüren, Treppen und Kistenstapel als Deckung. Du greifst mit zwei Mitspielern an, fünf Bots verteidigen: Pistole vom Gürtel, auf A oder B mit A die Bombe legen und halten — oder alle ausschalten.',
-    accent: 0xe0a050,
-    preview: 'worlds/wuestenhof.webp',
-    // Die ganze Stadt von oben, Rand bis Rand.
-    topDownSpan: 46,
+      'Eine Raumstation im Orbit, Fenster ins All mit Sternen und Planet: vom Hangar der Angreifer zur Brücke der Verteidiger, dazwischen zwei Sprengplätze — die hohe Reaktorhalle (A) und der Rechenkern (B). Ein langer Fernsichtgang nach A, eine Zentralhalle mit Galerie, Rampe und Oberem Gang, ein Schott in der Mitte, Wartungsschächte mit Knicken nach B, Frachtkisten als Deckung. Du greifst mit zwei Mitspielern an, fünf Bots verteidigen: Pistole vom Gürtel, auf A oder B mit A die Sprengladung legen und halten — oder alle ausschalten.',
+    accent: 0x65c8e5,
+    preview: 'worlds/orbitwerk.webp',
+    // Die ganze Station von oben, Rumpf bis Rumpf.
+    topDownSpan: 48,
     roles: ['vr', 'desktop', 'handheld'],
-    load: async () => new (await import('./shooter/WuestenhofWorld')).WuestenhofWorld(),
+    load: async () => new (await import('./shooter/OrbitwerkWorld')).OrbitwerkWorld(),
   },
   {
     id: 'haunting',
@@ -236,8 +236,23 @@ export const WORLD_FOLDERS: readonly WorldFolder[] = [
  * Ordner mit den Prüfständen (`WORLD_FOLDERS`). `#test` in der Adresse führt
  * weiter in die Sandbox, und ihr gespeicherter Umbau zieht beim ersten Laden
  * um (`grid/worldStore.storedWorld`).
+ *
+ * Der Shooter _Wüstenhof_ ist seit Dezember 2026 die Raumstation _Orbitwerk_
+ * (gewünscht: _„statt Wüste ein Weltraum-Shooter"_); `#wuestenhof` führt
+ * dorthin.
  */
-export const WORLD_ALIASES: Readonly<Record<string, string>> = { test: 'sandbox' };
+export const WORLD_ALIASES: Readonly<Record<string, string>> = {
+  test: 'sandbox',
+  wuestenhof: 'orbitwerk',
+};
+
+/**
+ * **Alte Namen, deren Welt neu gebaut ist** — ein Stand im Browser zieht von
+ * dort nicht um (`grid/worldStore.adoptFormer`), er wird verworfen: Ein
+ * gespeicherter Umbau der Wüstenstadt über der Raumstation wäre eine
+ * Wüstenstadt mit anderem Namen.
+ */
+export const WORLD_REBUILT: ReadonlySet<string> = new Set(['wuestenhof']);
 
 export function findWorld(id: string): WorldDefinition | undefined {
   const wanted = WORLD_ALIASES[id] ?? id;

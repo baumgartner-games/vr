@@ -9,13 +9,13 @@ import { DIR_E, DIR_N, DIR_S, DIR_W, type Dir } from '../nav/navTile';
 
 /** Sekunden, in denen zu Rundenbeginn niemand losläuft. */
 export const FREEZE_TIME = 4;
-/** Sekunden bis zum Ende einer Runde, solange keine Bombe liegt. */
+/** Sekunden bis zum Ende einer Runde, solange keine Sprengladung liegt. */
 export const ROUND_TIME = 115;
-/** Sekunden von der gelegten Bombe bis zum Knall. */
+/** Sekunden von der gelegten Sprengladung bis zum Knall. */
 export const BOMB_TIME = 35;
 /** So lange dauert das Legen; wer den Platz verlässt, fängt von vorn an. */
 export const PLANT_TIME = 3;
-/** So lange muss ein Verteidiger ungestört an der Bombe stehen. */
+/** So lange muss ein Verteidiger ungestört an der Ladung stehen. */
 export const DEFUSE_TIME = 5;
 /** Die Pause nach einer entschiedenen Runde, bevor die nächste anfängt. */
 export const OVER_TIME = 5;
@@ -59,7 +59,7 @@ export function hitChance(distance: number, moving: boolean, skill: Skill): numb
 export interface SightGrid {
   edgeOpen(tx: number, tz: number, dir: Dir, level?: number): boolean;
   cellSolid(ix: number, iz: number, level?: number): boolean;
-  /** Ob über der Kachel ein Boden auf Etage 1 liegt (Steg, Dach eines Stollens). */
+  /** Ob über der Kachel ein Boden auf Etage 1 liegt (Decke, Galerie, Oberer Gang). */
   roofed(tx: number, tz: number): boolean;
 }
 
@@ -82,9 +82,9 @@ export interface SightPoint {
  * **Sieht man von `a` nach `b`?** — eine Linie über das Gitter, mit Höhe
  * (zweieinhalb Dimensionen): An jeder überschrittenen Kachelkante zählt die
  * Wand nur, wenn die Linie dort **unter** ihrer Oberkante liegt (2,80 m) —
- * vom Steg aus sieht man über die Dächer, aus der Gasse nicht. Eine belegte
- * Zelle (Kiste, Fass) deckt bis 1,45 m. Und wo die Linie die Höhe der
- * Etage 1 kreuzt, darf dort kein Boden liegen (Steg, Stollendach).
+ * von der Galerie aus sieht man über die Kisten der Halle, aus einem Gang
+ * nicht durch die Decke. Eine belegte Zelle (Kiste, Fass) deckt bis 1,45 m. Und wo die Linie die Höhe der
+ * Etage 1 kreuzt, darf dort kein Boden liegen (Decke, Galerie).
  *
  * Absichtlich das Gitter und nicht die Geometrie: Es weiß von jeder Wand und
  * jeder Kiste, kostet bei zehn Bots nichts und läuft im Test.
