@@ -80,6 +80,9 @@ import { padNav } from './ui/padNav';
  */
 trackViewport();
 
+/** `?renderhost=<Code>`: diese Seite rendert für eine Brille (`docs/agents/fernrendern.md`). */
+const renderHostRequested = new URLSearchParams(window.location.search).has('renderhost');
+
 /**
  * **Installiert auf iPhone oder iPad** — dann hält `ui/safeArea.css` oben
  * zusätzlich den Streifen frei, den iOS 26 verwischt (`--edge-ramp`).
@@ -377,6 +380,15 @@ async function startApp(): Promise<App | null> {
 
   // Handy for debugging from the browser console.
   (window as unknown as { bgvr: App }).bgvr = app;
+  const hosted = app;
+  if (renderHostRequested && hosted) {
+    void import('./remote/renderHost')
+      .then(({ hostOptions, startRenderHost }) => {
+        const options = hostOptions(window.location.search);
+        return options ? startRenderHost(hosted, options) : null;
+      })
+      .catch((error: unknown) => console.error('[fernrender] Host startet nicht', error));
+  }
   return app;
 }
 
@@ -395,8 +407,12 @@ let headset = false;
 // **`?xr=sim`**: erst die nachgestellte Quest einsetzen, dann fragen — dann
 // meldet sich eine Brille, und alles läuft wie mit einer (`core/xrEmulator.ts`).
 void (
-  emulationRequested(window.location.search)
-    ? emulateQuest().catch((error: unknown) => console.warn('[xr] Emulator fehlt', error))
+  // `?renderhost=`: der Mac als Grafikkarte der Brille (`remote/renderHost.ts`) —
+  // die nachgestellte Brille ohne DevUI und Layers, ihre Pose kommt aus dem Netz.
+  renderHostRequested || emulationRequested(window.location.search)
+    ? emulateQuest(renderHostRequested).catch((error: unknown) =>
+        console.warn('[xr] Emulator fehlt', error),
+      )
     : Promise.resolve()
 )
   .then(() => detectXRSupport())
