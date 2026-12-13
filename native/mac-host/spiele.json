@@ -93,6 +93,390 @@
         "links.abzug": "ctrl",
         "links.menue": "esc"
       }
+    },
+    "castle-crashers": {
+      "beschreibung": "Castle Crashers: Pfeile laufen, A springen, Abzug leicht, Griff schwer",
+      "achsen": [
+        {
+          "von": "links.stick.x",
+          "minus": "links",
+          "plus": "rechts",
+          "puls": false
+        },
+        {
+          "von": "links.stick.y",
+          "minus": "runter",
+          "plus": "hoch",
+          "puls": false
+        }
+      ],
+      "knoepfe": {
+        "rechts.a": "a",
+        "rechts.abzug": "s",
+        "rechts.griff": "d",
+        "links.abzug": "ctrl",
+        "links.griff": "shift",
+        "rechts.b": "g",
+        "links.x": "r",
+        "links.y": "t",
+        "links.stickdruck": "enter",
+        "rechts.stickdruck": "tab",
+        "links.menue": "esc"
+      }
+    },
+    "gang-beasts": {
+      "beschreibung": "Gang Beasts: Abzüge = Arme, A springen, B treten",
+      "achsen": [
+        {
+          "von": "links.stick.x",
+          "minus": "a",
+          "plus": "d",
+          "puls": false
+        },
+        {
+          "von": "links.stick.y",
+          "minus": "s",
+          "plus": "w",
+          "puls": false
+        }
+      ],
+      "zeiger": "rechts",
+      "zeigerNur": "links.x",
+      "knoepfe": {
+        "rechts.a": "space",
+        "links.abzug": ",",
+        "rechts.abzug": ".",
+        "rechts.b": "m",
+        "rechts.griff": "ctrl",
+        "links.griff": "shift",
+        "links.x": "maus.links",
+        "links.y": "enter",
+        "links.menue": "esc"
+      }
+    },
+    "chicken-horse": {
+      "beschreibung": "Ultimate Chicken Horse: A springen, Griff sprinten, Zeigen + Abzug Block setzen, X/Y drehen",
+      "achsen": [
+        {
+          "von": "links.stick.x",
+          "minus": "a",
+          "plus": "d",
+          "puls": false
+        },
+        {
+          "von": "links.stick.y",
+          "minus": "s",
+          "plus": "w",
+          "puls": false
+        }
+      ],
+      "zeiger": "rechts",
+      "knoepfe": {
+        "rechts.a": "space",
+        "rechts.griff": "shift",
+        "rechts.abzug": "maus.links",
+        "links.x": "q",
+        "links.y": "e",
+        "rechts.b": "enter",
+        "links.griff": "z",
+        "links.menue": "esc"
+      }
+    },
+    "limbo": {
+      "beschreibung": "LIMBO: Stick laufen, A springen, Abzug/Griff greifen",
+      "achsen": [
+        {
+          "von": "links.stick.x",
+          "minus": "links",
+          "plus": "rechts",
+          "puls": false
+        },
+        {
+          "von": "links.stick.y",
+          "minus": "runter",
+          "plus": "hoch",
+          "puls": false
+        }
+      ],
+      "knoepfe": {
+        "rechts.a": "hoch",
+        "rechts.abzug": "ctrl",
+        "rechts.griff": "ctrl",
+        "rechts.b": "enter",
+        "links.menue": "esc"
+      }
+    },
+    "bastion": {
+      "beschreibung": "Bastion: Zeigen = Zielen, Abzug/Griff Waffen, A ausweichen",
+      "achsen": [
+        {
+          "von": "links.stick.x",
+          "minus": "a",
+          "plus": "d",
+          "puls": false
+        },
+        {
+          "von": "links.stick.y",
+          "minus": "s",
+          "plus": "w",
+          "puls": false
+        }
+      ],
+      "zeiger": "rechts",
+      "knoepfe": {
+        "rechts.abzug": "maus.links",
+        "rechts.griff": "maus.rechts",
+        "rechts.a": "space",
+        "links.abzug": "shift",
+        "rechts.b": "e",
+        "links.x": "q",
+        "links.y": "r",
+        "links.griff": "f",
+        "links.menue": "esc"
+      }
+    },
+    "starbound": {
+      "beschreibung": "Starbound: Zeigen = Maus, Abzug/Griff Hände, A springen, B benutzen",
+      "achsen": [
+        {
+          "von": "links.stick.x",
+          "minus": "a",
+          "plus": "d",
+          "puls": false
+        },
+        {
+          "von": "links.stick.y",
+          "minus": "s",
+          "plus": "w",
+          "puls": false
+        }
+      ],
+      "zeiger": "rechts",
+      "rad": "rechts.stick.y",
+      "knoepfe": {
+        "rechts.abzug": "maus.links",
+        "rechts.griff": "maus.rechts",
+        "rechts.a": "space",
+        "rechts.b": "e",
+        "links.x": "i",
+        "links.y": "c",
+        "links.griff": "shift",
+        "links.stickdruck": "f",
+        "links.abzug": "x",
+        "links.menue": "esc"
+      }
+    },
+    "ksp": {
+      "beschreibung": "KSP: linker Stick nicken/gieren, rechter rollen, Abzüge Schub, A Stufe, Griff klicken",
+      "achsen": [
+        {
+          "von": "links.stick.y",
+          "minus": "w",
+          "plus": "s"
+        },
+        {
+          "von": "links.stick.x",
+          "minus": "a",
+          "plus": "d"
+        },
+        {
+          "von": "rechts.stick.x",
+          "minus": "q",
+          "plus": "e"
+        },
+        {
+          "von": "rechts.abzug",
+          "plus": "shift"
+        },
+        {
+          "von": "links.abzug",
+          "plus": "ctrl"
+        }
+      ],
+      "zeiger": "rechts",
+      "rad": "rechts.stick.y",
+      "knoepfe": {
+        "rechts.griff": "maus.links",
+        "links.griff": "maus.rechts",
+        "rechts.a": "space",
+        "rechts.b": "t",
+        "links.x": "m",
+        "links.y": "r",
+        "rechts.stickdruck": "v",
+        "links.stickdruck": "c",
+        "links.menue": "esc"
+      }
+    },
+    "borderlands": {
+      "beschreibung": "Borderlands: rechter Stick umsehen, Abzug feuern, links zielen, A springen, B benutzen; linker Griff = Zeiger für Menüs",
+      "achsen": [
+        {
+          "von": "links.stick.x",
+          "minus": "a",
+          "plus": "d",
+          "puls": false
+        },
+        {
+          "von": "links.stick.y",
+          "minus": "s",
+          "plus": "w",
+          "puls": false
+        }
+      ],
+      "mausStick": "rechts.stick",
+      "mausTempo": 1100,
+      "zeiger": "rechts",
+      "zeigerNur": "links.griff",
+      "knoepfe": {
+        "rechts.abzug": "maus.links",
+        "links.abzug": "maus.rechts",
+        "rechts.a": "space",
+        "rechts.b": "e",
+        "rechts.griff": "r",
+        "links.x": "f",
+        "links.y": "tab",
+        "rechts.stickdruck": "v",
+        "links.stickdruck": "g",
+        "links.menue": "esc"
+      }
+    },
+    "divinity": {
+      "beschreibung": "Divinity 2: Zeigen = Maus, Abzug klicken, Griff Kontextmenü, Stick Kamera",
+      "achsen": [
+        {
+          "von": "links.stick.x",
+          "minus": "a",
+          "plus": "d"
+        },
+        {
+          "von": "links.stick.y",
+          "minus": "s",
+          "plus": "w"
+        }
+      ],
+      "zeiger": "rechts",
+      "rad": "rechts.stick.y",
+      "knoepfe": {
+        "rechts.abzug": "maus.links",
+        "rechts.griff": "maus.rechts",
+        "rechts.a": "alt",
+        "rechts.b": "i",
+        "links.x": "m",
+        "links.y": "j",
+        "links.abzug": "maus.mitte",
+        "links.menue": "esc"
+      }
+    },
+    "lkw": {
+      "beschreibung": "Euro Truck Simulator 2: Abzug rechts Gas, links Bremse, beide Griffe Lenkrad; A halten = Zeiger + Klick",
+      "lenken": {
+        "minus": "a",
+        "plus": "d"
+      },
+      "vollerEinschlag": 110,
+      "achsen": [
+        {
+          "von": "rechts.abzug",
+          "plus": "w"
+        },
+        {
+          "von": "links.abzug",
+          "plus": "s"
+        }
+      ],
+      "zeiger": "rechts",
+      "zeigerNur": "rechts.a",
+      "knoepfe": {
+        "rechts.a": "maus.links",
+        "rechts.b": "space",
+        "links.x": "e",
+        "links.y": "l",
+        "rechts.stickdruck": "enter",
+        "links.stickdruck": "h",
+        "links.menue": "esc"
+      }
+    },
+    "cities": {
+      "beschreibung": "Cities: Skylines: Zeigen = Maus, Abzug bauen, Griff abbrechen, linker Stick Kamera, rechter drehen/zoomen",
+      "achsen": [
+        {
+          "von": "links.stick.x",
+          "minus": "a",
+          "plus": "d"
+        },
+        {
+          "von": "links.stick.y",
+          "minus": "s",
+          "plus": "w"
+        },
+        {
+          "von": "rechts.stick.x",
+          "minus": "q",
+          "plus": "e"
+        }
+      ],
+      "zeiger": "rechts",
+      "rad": "rechts.stick.y",
+      "knoepfe": {
+        "rechts.abzug": "maus.links",
+        "rechts.griff": "maus.rechts",
+        "rechts.a": "space",
+        "links.x": "1",
+        "links.y": "2",
+        "rechts.b": "3",
+        "links.menue": "esc"
+      }
+    },
+    "batman": {
+      "beschreibung": "Batman: Arkham City: rechter Stick umsehen, Abzug schlagen, links kontern, A rennen/gleiten; linker Griff = Zeiger",
+      "achsen": [
+        {
+          "von": "links.stick.x",
+          "minus": "a",
+          "plus": "d",
+          "puls": false
+        },
+        {
+          "von": "links.stick.y",
+          "minus": "s",
+          "plus": "w",
+          "puls": false
+        }
+      ],
+      "mausStick": "rechts.stick",
+      "mausTempo": 1100,
+      "zeiger": "rechts",
+      "zeigerNur": "links.griff",
+      "knoepfe": {
+        "rechts.abzug": "maus.links",
+        "links.abzug": "maus.rechts",
+        "rechts.a": "space",
+        "rechts.b": "e",
+        "rechts.griff": "q",
+        "links.x": "ctrl",
+        "links.y": "r",
+        "rechts.stickdruck": "t",
+        "links.stickdruck": "y",
+        "links.menue": "esc"
+      }
+    },
+    "torchlight": {
+      "beschreibung": "Torchlight II: Zeigen = Maus, Abzug laufen/angreifen, Griff Fertigkeit, A/B Tränke",
+      "zeiger": "rechts",
+      "rad": "rechts.stick.y",
+      "knoepfe": {
+        "rechts.abzug": "maus.links",
+        "rechts.griff": "maus.rechts",
+        "links.abzug": "shift",
+        "rechts.a": "z",
+        "rechts.b": "x",
+        "links.x": "1",
+        "links.y": "2",
+        "links.griff": "alt",
+        "links.stickdruck": "tab",
+        "links.menue": "esc",
+        "rechts.stickdruck": "i"
+      }
     }
   },
   "spiele": [
@@ -235,6 +619,230 @@
         "radius": 3.0,
         "hoehe": -0.15
       }
+    },
+    {
+      "id": "castle-crashers",
+      "titel": "Castle Crashers",
+      "hinweis": "Stick laufen · A springen · Abzug/Griff schlagen",
+      "steam": 204360,
+      "quelle": "window",
+      "fenster": "Castle Crashers",
+      "prozess": "Castle Crashers.app/Contents/MacOS",
+      "eingabe": "castle-crashers",
+      "fps": 60,
+      "leinwand": {
+        "breite": 3.4,
+        "abstand": 2.0,
+        "radius": 3.0,
+        "hoehe": -0.15
+      }
+    },
+    {
+      "id": "gang-beasts",
+      "titel": "Gang Beasts",
+      "hinweis": "Abzüge = Arme · A springen · B treten · X Menü-Klick",
+      "steam": 285900,
+      "quelle": "window",
+      "fenster": "Gang Beasts",
+      "prozess": "Gang Beasts.app/Contents/MacOS",
+      "eingabe": "gang-beasts",
+      "fps": 60,
+      "leinwand": {
+        "breite": 3.4,
+        "abstand": 2.0,
+        "radius": 3.0,
+        "hoehe": -0.15
+      }
+    },
+    {
+      "id": "chicken-horse",
+      "titel": "Ultimate Chicken Horse",
+      "hinweis": "A springen · Zeigen + Abzug Block setzen",
+      "steam": 386940,
+      "quelle": "window",
+      "fenster": "Ultimate Chicken Horse",
+      "prozess": "UltimateChickenHorse.app/Contents/MacOS",
+      "eingabe": "chicken-horse",
+      "fps": 60,
+      "leinwand": {
+        "breite": 3.4,
+        "abstand": 2.0,
+        "radius": 3.0,
+        "hoehe": -0.15
+      }
+    },
+    {
+      "id": "limbo",
+      "titel": "LIMBO",
+      "hinweis": "Stick laufen · A springen · Abzug greifen",
+      "steam": 48000,
+      "quelle": "window",
+      "fenster": "LIMBO",
+      "prozess": "LIMBO.app/Contents/MacOS",
+      "eingabe": "limbo",
+      "fps": 60,
+      "leinwand": {
+        "breite": 3.4,
+        "abstand": 2.0,
+        "radius": 3.0,
+        "hoehe": -0.15
+      }
+    },
+    {
+      "id": "bastion",
+      "titel": "Bastion",
+      "hinweis": "Zeigen = zielen · Abzug/Griff Waffen · A ausweichen",
+      "steam": 107100,
+      "quelle": "window",
+      "fenster": "Bastion",
+      "prozess": "Bastion.app/Contents/MacOS",
+      "eingabe": "bastion",
+      "fps": 60,
+      "leinwand": {
+        "breite": 3.4,
+        "abstand": 2.0,
+        "radius": 3.0,
+        "hoehe": -0.15
+      }
+    },
+    {
+      "id": "starbound",
+      "titel": "Starbound",
+      "hinweis": "Zeigen = Maus · Abzug/Griff Hände · A springen",
+      "steam": 211820,
+      "quelle": "window",
+      "fenster": "Starbound",
+      "prozess": "Starbound.app/Contents/MacOS",
+      "eingabe": "starbound",
+      "fps": 60,
+      "leinwand": {
+        "breite": 3.4,
+        "abstand": 2.0,
+        "radius": 3.0,
+        "hoehe": -0.15
+      }
+    },
+    {
+      "id": "ksp",
+      "titel": "Kerbal Space Program",
+      "hinweis": "Sticks steuern · Abzüge Schub · A Stufe · Griff klicken",
+      "steam": 220200,
+      "quelle": "window",
+      "fenster": "KSP",
+      "prozess": "KSP.app/Contents/MacOS",
+      "eingabe": "ksp",
+      "fps": 60,
+      "leinwand": {
+        "breite": 3.8,
+        "abstand": 2.0,
+        "radius": 3.0,
+        "hoehe": -0.15
+      }
+    },
+    {
+      "id": "cities",
+      "titel": "Cities: Skylines",
+      "hinweis": "Zeigen = Maus · Abzug bauen · Sticks Kamera",
+      "steam": 255710,
+      "quelle": "window",
+      "fenster": "Cities: Skylines",
+      "prozess": "Cities.app/Contents/MacOS",
+      "eingabe": "cities",
+      "fps": 60,
+      "leinwand": {
+        "breite": 3.8,
+        "abstand": 2.0,
+        "radius": 3.0,
+        "hoehe": -0.15
+      },
+      "direkt": "Cities.app/Contents/MacOS/Cities"
+    },
+    {
+      "id": "divinity2",
+      "titel": "Divinity: Original Sin 2",
+      "hinweis": "Zeigen = Maus · Abzug klicken · Griff Menü",
+      "steam": 435150,
+      "quelle": "window",
+      "fenster": "Divinity",
+      "prozess": "Divinity - Original Sin 2.app/Contents/MacOS",
+      "eingabe": "divinity",
+      "fps": 60,
+      "leinwand": {
+        "breite": 3.8,
+        "abstand": 2.0,
+        "radius": 3.0,
+        "hoehe": -0.15
+      }
+    },
+    {
+      "id": "ets2",
+      "titel": "Euro Truck Simulator 2",
+      "hinweis": "Abzüge Gas/Bremse · beide Griffe Lenkrad · A halten zeigen + klicken",
+      "steam": 227300,
+      "quelle": "window",
+      "fenster": "Euro Truck Simulator 2",
+      "prozess": "Euro Truck Simulator 2.app/Contents/MacOS",
+      "eingabe": "lkw",
+      "fps": 60,
+      "leinwand": {
+        "breite": 4.2,
+        "abstand": 2.0,
+        "radius": 2.6,
+        "hoehe": -0.1
+      },
+      "direkt": "Euro Truck Simulator 2.app/Contents/MacOS/eurotrucks2"
+    },
+    {
+      "id": "borderlands2",
+      "titel": "Borderlands 2",
+      "hinweis": "Start: linken Griff halten, zeigen, Abzug „Spielen“ · rechter Stick umsehen",
+      "steam": 49520,
+      "quelle": "window",
+      "fenster": "Borderlands 2",
+      "prozess": "Borderlands2.app/Contents/MacOS",
+      "eingabe": "borderlands",
+      "fps": 60,
+      "leinwand": {
+        "breite": 4.2,
+        "abstand": 2.0,
+        "radius": 2.6,
+        "hoehe": -0.1
+      }
+    },
+    {
+      "id": "batman-ac",
+      "titel": "Batman: Arkham City",
+      "hinweis": "rechter Stick umsehen · Abzug schlagen · links kontern · linker Griff Zeiger",
+      "steam": 200260,
+      "quelle": "window",
+      "fenster": "Batman",
+      "prozess": "Batman Arkham City GOTY.app/Contents/MacOS",
+      "eingabe": "batman",
+      "fps": 60,
+      "leinwand": {
+        "breite": 4.2,
+        "abstand": 2.0,
+        "radius": 2.6,
+        "hoehe": -0.1
+      }
+    },
+    {
+      "id": "torchlight2",
+      "titel": "Torchlight II",
+      "hinweis": "Zeigen = Maus · Abzug laufen/angreifen · Griff Fertigkeit · A/B Tränke",
+      "steam": 200710,
+      "quelle": "window",
+      "fenster": "Torchlight",
+      "prozess": "Torchlight2.app/Contents/MacOS",
+      "eingabe": "torchlight",
+      "fps": 60,
+      "leinwand": {
+        "breite": 3.8,
+        "abstand": 2.0,
+        "radius": 3.0,
+        "hoehe": -0.15
+      },
+      "direkt": "Torchlight2.app/Contents/MacOS/Torchlight2"
     },
     {
       "id": "mac-bildschirm",

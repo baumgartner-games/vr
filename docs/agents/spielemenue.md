@@ -167,6 +167,64 @@ leicht gebogenen Leinwand. Ausprobiert Dezember 2026, Apple Silicon, macOS 26:
   Besitzers (Steam: „Keine Lizenzen“), also nicht ausprobiert. Windows-Spiele
   bräuchten eine Übersetzungsschicht (CrossOver/Whisky) — nicht versucht.
 
+## Maus aus der Quest: Laserzeiger, Stick-Maus, Rad (14.12.2026)
+
+Gewünscht: _„Bereite einfach die anderen Spiele vor … anpassen umbauen und immer mit der Quest
+testen“_ — die meisten Spiele brauchen die Maus. Darum:
+
+- **Laserzeiger:** Die Quest rechnet selbst, wo der Strahl jeder Hand die Leinwand trifft
+  (`hitCanvas` in `quest-client/src/main.cpp`, flach und gebogen genau wie gezeichnet, im
+  LOCAL-Raum — die Posen gehen im LOCAL_FLOOR-Raum hinaus, darum nicht auf dem Mac) und hängt
+  u, v (0…1, links oben 0,0; −1 = daneben) als `pointer[4]` hinten an das Posenpaket. Ältere
+  Hosts lesen es nicht, ein neuer Host nimmt −1, wenn es fehlt. Die Quest zeigt dort sofort einen
+  kleinen Punkt; die Maus des Spiels folgt mit dem Video.
+- **Host:** `zeiger: "rechts"` setzt die Maus in das Fenster (`WindowSource.screenRect`, globale
+  Punkte), `zeigerNur: "<knopf>"` nur solange der Knopf gedrückt ist (Fahren/Schießen: sonst
+  dreht die Maus die Kamera), Maustasten in `knoepfe` als `maus.links`, `maus.rechts`,
+  `maus.mitte` (Ziehen geht: Bewegung bei gedrückter Taste wird `leftMouseDragged`).
+  `mausStick: "rechts.stick"` (+ `mausTempo` Punkte/s) bewegt die Maus relativ, mit Totzone und
+  quadratischer Kurve, und setzt die Delta-Felder (Spiele mit gefangener Maus lesen nur die).
+  `rad: "rechts.stick.y"` rollt bis zu 12 Rasten/s.
+- **Prüfen ohne Brille:** eine falsche Quest (Python, schickt Posen mit `pointer` und Knöpfen an
+  Port 47800, wählt ein Spiel) — so wurden Zeigen und Klicken (Stardew: „LOAD“, Spielstand) und
+  Laufen geprüft. Das Bild kommt erst danach in der echten Brille dran.
+- **Prozesse über `proc_pidpath`:** `ps -o comm` zeigt bei relativ gestarteten Spielen nur
+  `./Terraria.bin.osx` bzw. `./StardewModdingAPI` — der Host fand und beendete sie nicht.
+- **`direkt`:** Programm im Spielordner selbst starten (mit `SteamAppId`/`SteamGameId` in der
+  Umgebung) statt `-applaunch` — umgeht Startprogramme: Cities: Skylines (Paradox Launcher),
+  ETS2 (Preflight-Fenster), Torchlight II (ModLauncher). Steam-Anbindung bleibt (Workshop, DLC).
+  Borderlands 2 geht so nicht (BL2 beendet sich ohne Aspyr-Starter) — dort klickt man „Spielen“
+  mit dem Zeiger (linker Griff halten).
+
+### Die Spiele (Stand 14.12.2026)
+
+Alle 64 Bit, alle mit der falschen Quest gestartet und aufgenommen (1920 × 1080 bzw. 1920 × 960
+im Fenster), Stardew und Terraria auch in der echten Brille. Horror ist auf Wunsch raus
+(Outlast deinstalliert; Metro: Last Light und Killing Floor bekommen kein Profil).
+
+| Spiel | Eingabe | Besonderes |
+| --- | --- | --- |
+| Stardew Valley | Zeiger + Stick laufen | SMAPI läuft mit |
+| Terraria | Zeiger + Stick, A springen | `config.json`: Vollbild 1920 × 1080 (Sicherung `.vor-vr`) |
+| Castle Crashers | Pfeile, A/S/D, nur Tasten | |
+| Gang Beasts | Abzüge = Arme (`,` `.`) | X + Zeiger für Menüs |
+| Ultimate Chicken Horse | WASD, Zeiger setzt Blöcke | |
+| LIMBO | Pfeile, Strg greift | |
+| Bastion | Zeiger zielt | |
+| Starbound | Zeiger + WASD | `storage/starbound.config`: Vollbild (Sicherung) |
+| Kerbal Space Program | Sticks fliegen, Abzüge Schub, Griff klickt | `settings.cfg` 1920 × 1080 Vollbild (Sicherung) |
+| Cities: Skylines | Zeiger + Sticks Kamera | `direkt` |
+| Divinity: Original Sin 2 | Zeiger | Startfenster abgeschaltet (`NoLauncher = 1`) |
+| Euro Truck Simulator 2 | wie Rennen (WASD), A halten = Zeiger | `direkt` (ohne Preflight) |
+| Borderlands 2 | Stick-Maus, linker Griff = Zeiger | Aspyr-Starter bleibt |
+| Batman: Arkham City | Stick-Maus, linker Griff = Zeiger | Feral-Starter abgeschaltet (⌘ beim Start holt ihn) |
+| Torchlight II | Zeiger, A/B Tränke | `direkt` |
+
+macOS fragt beim ersten Start einzelner Spiele nach Rechten (Batman: Ordner „Dokumente“ und
+„Downloads“ — erlaubt, sonst keine Spielstände; Divinity: lokales Netz — abgelehnt; Starbound:
+Tastatureingaben aller Apps — offen). Diese Fenster liegen außerhalb des Spielfensters und sind
+in der Brille nicht zu sehen.
+
 ## Grenzen
 
 - Tastatur statt Gamepad: Lenken und Gas sind gepulst; das Spiel glättet
