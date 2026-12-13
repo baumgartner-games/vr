@@ -20,3 +20,6 @@ native/mac-host/.swiftpm/
 # SMAPI-Mod für Stardew-VR: Build-Ausgaben nie einchecken.
 native/stardew-vr-mod/bin/
 native/stardew-vr-mod/obj/
+
+# Garry's Mod in VR: Build-Ausgaben und geholte Header nie einchecken.
+native/gmod-vr/build/

@@ -4,6 +4,8 @@
 //   swift run -c release bgvr-host --source=chrome       # Render-Host-Seite in Chrome
 //                                                        #   (dazu: npm run renderhost -- --native)
 //   swift run -c release bgvr-host --source=window --window=Safari   # ein Fenster, flach
+//   swift run -c release bgvr-host --source=gmod         # Garry's Mod rendert beide Augen selbst
+//                                                        #   (native/gmod-vr, docs/agents/gmod-vr.md)
 //   swift run -c release bgvr-host --list-windows
 //
 // Optionen: --eye=1024x1024 --fps=90 --mbps=40 --hevc --no-lowlatency --name=Mac --ws-port=47810
@@ -48,6 +50,9 @@ case "window":
   // ScreenCaptureKit braucht die Verbindung zum Fensterserver, die sonst erst eine App aufbaut.
   _ = NSApplication.shared
   source = WindowSource(match: args["window"] ?? "", fps: Int(fps), maxWidth: Int(args["max-width"] ?? "2560") ?? 2560)
+case "gmod":
+  _ = NSApplication.shared
+  source = try GmodSource(match: args["window"] ?? "Garry", fps: Int(fps))
 default:
   source = try TestSource(eyeWidth: eye.first ?? 1024, eyeHeight: eye.count > 1 ? eye[1] : 1024)
 }
@@ -106,7 +111,7 @@ final class HostLoop {
       let (sw, sh) = source.size
       w.u16(UInt16(sw))
       w.u16(UInt16(sh))
-      w.u8(source.poseDriven ? 0 : 1)
+      w.u8(source.flat ? 1 : 0)
       w.data.append(hostName.data(using: .utf8)!.prefix(64))
       udp.send(w.data, to: from)
     case .pose:
@@ -122,6 +127,7 @@ final class HostLoop {
       poses += 1
       latestPose = pose
       if pose.wantKey { requestKey() }
+      source.onPose(pose, raw: data)
       guard source.poseDriven else { return }
       if source.busy || encoder.inFlight > 0 || pose.macRxNs - lastRenderNs < minInterval {
         // Nicht stauen: Die neueste Pose wartet, bis Quelle und Encoder frei sind, ältere verfallen.
@@ -253,6 +259,12 @@ final class HostLoop {
       poses = 0; rendered = 0; sent = 0; skipped = 0; bytes = 0; keys = 0
     }
     guard client != nil else { return }
+    if let gmod = source as? GmodSource {
+      let (unreadable, unknown, repeated) = gmod.takeCounters()
+      if unreadable + unknown > 0 || repeated > 0 {
+        print("[host] gmod: Streifen unlesbar \(unreadable), Pose unbekannt \(unknown), gleiche Pose wie zuvor \(repeated)")
+      }
+    }
     print(
       String(
         format: "[host] Posen %d, gerendert %d, gesendet %d, ausgelassen %d, Schlüssel %d, %.1f Mbit/s | warten %.1f ms, rendern %.1f ms, kodieren %.1f ms",

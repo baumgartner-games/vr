@@ -416,7 +416,9 @@ Wie zu lesen:
 
 - **Eingaben fürs Fenster:** Controller → Tastatur/Maus/Gamepad im Mac-Spiel
   (`CGEvent` oder virtuelles HID) ist nicht gebaut; Posen und Knöpfe kommen
-  schon beim Host an (`PoseIn.hands`).
+  schon beim Host an (`PoseIn.hands`). Für Garry's Mod gibt es den Weg mit
+  echtem VR: Bildquelle `--source=gmod`, das Spiel rendert beide Augen selbst
+  und bekommt die Posen samt Knöpfen ([Garry's Mod in der Quest](gmod-vr.md)).
 - Kein Ton, keine Haptik.
 - Mehrere Macs: Die App nimmt den ersten, der antwortet (keine Auswahl).
 - HEVC (`--hevc`) ist eingebaut, auf der Quest aber nicht gemessen.
