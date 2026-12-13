@@ -241,6 +241,9 @@ Stichpunkten).
   Darin: Starten · Aufbau · Messwerte (jede Stufe einzeln) · Grenzen · Würde https direkt zum Mac etwas bringen? · Nächste Schritte · Was wo liegt.
   Darin: Zusammen spielen (Peer-to-Peer) · Chat: Text, und vor allem Codes · Sprechen: Stimmen im Raum · Die Welt teilen: Objekte und Portale · Zuschauen: First und Third Person · Asymmetrisches Spielen.
 
+- **[Stardew als Diorama](docs/agents/stardew-vr.md)** — Prototyp: ein SMAPI-Mod im laufenden Stardew Valley am Mac (`native/stardew-vr-mod/`) zeichnet Boden, Aufsteller und Figuren mit dem Spiel selbst in Atlanten und schickt sie per HTTP/WebSocket; `stardew.html` baut daraus einen Modelltisch oder eine Welt in Kopfhöhe, der Quest-Stick läuft über `Game1.inputSimulator`. Keine Spielgrafiken ins Repository.
+  Darin: Was es ist · Starten (Mac, Quest am Kabel, WLAN-Weg) · Der Mod · Die Seite · Messwerte · Grenzen · Was wo liegt.
+
 ### Die Seiten neben dem Spiel
 
 - **[Die Werkzeugseite](docs/agents/werkzeugseite.md)** — `tools.html`: das Regal, die Vorschau und alles, was daran eingestellt wird.

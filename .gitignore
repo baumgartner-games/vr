@@ -16,3 +16,7 @@ native/mac-host/.build/
 native/mac-host/.swiftpm/
 *.apk
 .gradle/
+
+# SMAPI-Mod für Stardew-VR: Build-Ausgaben nie einchecken.
+native/stardew-vr-mod/bin/
+native/stardew-vr-mod/obj/

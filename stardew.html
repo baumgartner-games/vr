@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#2b1d0e" />
+    <title>Stardew-Diorama — Baumgartner VR</title>
+    <meta
+      name="description"
+      content="Das laufende Stardew Valley als begehbares Diorama: ein Mod im Spiel schickt Karte und Figuren, die Brille baut sie auf."
+    />
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        overflow: hidden;
+        background: #2b1d0e;
+        font:
+          15px/1.4 system-ui,
+          sans-serif;
+        color: #ffe9b0;
+      }
+      #scene {
+        position: fixed;
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+      }
+      #leiste {
+        position: fixed;
+        left: 12px;
+        top: 12px;
+        right: 12px;
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        flex-wrap: wrap;
+        pointer-events: none;
+      }
+      #leiste > * {
+        pointer-events: auto;
+      }
+      button {
+        font: inherit;
+        padding: 8px 14px;
+        border-radius: 10px;
+        border: 0;
+        background: #c0702a;
+        color: #fff;
+        cursor: pointer;
+      }
+      #status {
+        background: rgba(20, 16, 10, 0.7);
+        padding: 8px 12px;
+        border-radius: 10px;
+      }
+      #hilfe {
+        position: fixed;
+        left: 12px;
+        bottom: 12px;
+        background: rgba(20, 16, 10, 0.7);
+        padding: 8px 12px;
+        border-radius: 10px;
+        font-size: 13px;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      **Stardew als Diorama** (`src/stardew/main.ts`). Kein Spiel dieses
+      Repositorys: das Spiel läuft am Mac, der Mod `native/stardew-vr-mod/`
+      schickt, was zu sehen ist. Siehe `docs/agents/stardew-vr.md`.
+    -->
+    <canvas id="scene"></canvas>
+    <div id="leiste">
+      <button id="vr" type="button">VR starten</button>
+      <button id="ansicht" type="button">Modelltisch / Kopfhöhe</button>
+      <span id="status">Verbinde mit dem Spiel …</span>
+    </div>
+    <div id="hilfe">
+      WASD laufen · Leertaste Werkzeug · F Aktion · E Menü · Q/R Werkzeugleiste · M Ansicht ·
+      Maus dreht die Kamera
+    </div>
+    <script type="module" src="/src/stardew/main.ts"></script>
+  </body>
+</html>

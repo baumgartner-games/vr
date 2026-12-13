@@ -441,6 +441,8 @@ export default defineConfig({
         kaykitEditor: resolve(__dirname, 'kaykit-editor.html'),
         // Fernrendern, die Seite für die Brille (`src/remote/client.ts`).
         remote: resolve(__dirname, 'remote.html'),
+        // Stardew als Diorama, die Seite zum SMAPI-Mod (`src/stardew/main.ts`).
+        stardew: resolve(__dirname, 'stardew.html'),
       },
       output: {
         entryFileNames: 'assets/[name]-[hash].js',
@@ -452,5 +454,13 @@ export default defineConfig({
     host: true,
     // WebXR requires a secure context. `vite dev` on localhost counts as one;
     // for testing on a headset in the LAN use `npm run dev -- --https` or a tunnel.
+    //
+    // **Der Stardew-Mod hinter demselben Ursprung** (`stardew.html`): `/sdv`
+    // geht an seinen Server im Spiel (`native/stardew-vr-mod/`, Port 8615),
+    // der WebSocket auch. So braucht die Quest am Kabel nur ein
+    // `adb reverse` — und die Seite keine zweite Adresse.
+    proxy: {
+      '/sdv': { target: 'http://localhost:8615', ws: true },
+    },
   },
 });
