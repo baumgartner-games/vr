@@ -48,6 +48,7 @@ fi
 # Über Steam starten (sonst fehlt dem Spiel die App-ID). -condebug schreibt garrysmod/console.log.
 rm -f "$GMOD/console.log"
 "$STEAM" -applaunch 4000 -windowed -noborder -w "$BREITE" -h "$HOEHE" -condebug -novid \
+  ${GRAFIK:-+mat_motion_blur_enabled 0 +mat_hdr_level 0 +mat_antialias 0 +r_waterforceexpensive 0} \
   +gamemode sandbox +map "$KARTE" >/dev/null 2>&1 &
 
 echo "Garry's Mod startet mit $KARTE (${BREITE}×${HOEHE}), Protokoll: $GMOD/console.log"

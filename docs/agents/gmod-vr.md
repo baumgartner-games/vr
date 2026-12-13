@@ -244,7 +244,7 @@ es fühlt sich direkt an; Hände, Laufen und Spielgeschehen hängen ≈ 45 ms na
 ## Schärfe: 3840 × 1920 auf einem virtuellen Bildschirm (13.12.2026)
 
 Mit 1920 × 960 (960² je Auge bei 110°, ≈ 9 Pixel je Grad) war es in der Brille „viel zu pixelig“.
-Das Fenster ist jetzt **3840 × 1920** (1920² je Auge, ≈ 17 Pixel je Grad). macOS begrenzt ein
+Das Fenster ist jetzt größer (bis 3840 × 1920 = 1920² je Auge, ≈ 17 Pixel je Grad; Standard 2880 × 1440, siehe unten). macOS begrenzt ein
 Fenster aber auf seinen Bildschirm (hier ein 4K-Monitor, skaliert auf 1920 × 1080 Punkte — und
 nach Modus-Wechseln meldete er zeitweise nur noch 1080p). Darum startet `spiel-starten.sh` bei
 `BREITE` > 1920 zuerst `virtueller-bildschirm` (CGVirtualDisplay, private API wie BetterDisplay):
@@ -257,6 +257,22 @@ Gemessen (echte Quest, `d1_trainstation_02`): Spiel 150 Bilder/s, an der Quest 8
 HEVC (Dienst mit `--hevc`) Kodieren 13 ms, Pose → eingereicht ≈ 57 ms (vorher 1920 × 960: 45 ms).
 H.264 bei 3840: mit Niedrig-Latenz-Ratensteuerung kommt **kein** Bild (stumm), ohne sie 22–27 ms
 Kodieren. HEVC mit Niedrig-Latenz: Spiel fällt auf 31 Bilder/s — nicht benutzen.
+
+**Grafikkarte am Limit (später am Abend gemessen, Brille ruhig auf dem Tisch):** In
+`d1_trainstation_02` wechseln leichte Phasen (150 Bilder/s) mit schweren (GPU 100 %, laut
+`ioreg IOAccelerator` „Device Utilization“). Spiel-Bilder/s in den schweren Phasen:
+
+| Fenster | Standard-Grafik | leichtere Grafik (Startargumente) |
+| --- | --- | --- |
+| 3840 × 1920 | 31–34 | 40–44 |
+| 3200 × 1600 | 43–48 | 55–62 (nur Bewegungsunschärfe aus) |
+| **2880 × 1440** | – | **67–77** |
+
+Darum steht im Profil **2880 × 1440** (1440² je Auge, ≈ 13 Pixel je Grad, 2,25 × die Pixel von
+1920 × 960). `spiel-starten.sh` startet mit `+mat_motion_blur_enabled 0 +mat_hdr_level 0
++mat_antialias 0 +r_waterforceexpensive 0` (eigene Werte: `GRAFIK=…`); Bewegungsunschärfe verwischt
+in VR ohnehin. `mat_hdr_level`, `mat_aaquality`, `mat_forceaniso` lassen sich aus Lua nicht setzen
+(„ConCommand is blocked“), nur beim Start.
 
 Falle beim Prüfen: `spiel-starten.sh` sucht das Spiel per `pgrep -x gmod` — nicht `pgrep -f` mit dem
 App-Pfad, das trifft auch Shells, in deren Befehl der Pfad steht („Garry's Mod läuft schon“).
