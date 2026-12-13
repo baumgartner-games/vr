@@ -412,6 +412,17 @@ Gemeldet: _„wir sind bei 23 fps ungefähr"_. Gemessen in der simulierten Brill
   ein kleiner Pfeil 0,55 m vor und 0,5 m unter den Augen zeigt dorthin; unter
   1,5 m geht er weg. Ziele gibt es nur, wenn ein Archiv besetzt ist
   (`goalPrecision`, ein Bot reicht).
+- **Auf dem Feld des Ziels geht alles aus** (`GOAL_NEAR` 1,5 m, waagrecht
+  vom Kopf): Säule, Ring, Pfeil **und** der gelbe Saum der Zielkiste
+  (`seam`). Das Ziel liegt im Schrank selbst; die Säule (ohne Tiefentest,
+  immer obenauf) lief mitten durch die Tür, und der Saum des Ziels hat
+  dasselbe Gelb wie der Saum beim Zeigen (`HIGHLIGHT_COLOR`) — wer mit der
+  freien Hand auf die Zielkiste zeigte, sah keinen Unterschied. Gemeldet
+  (Dezember 2026): _„nicht erkennbar kein highlight wenn ich daneben stehe
+  und darauf zeige mit einer freien hand"_, _„Der ziel marker kann gerne
+  verschwinden wenn ich auf dem feld stehe davon."_ In der nachgestellten
+  Brille nachgeprüft: Zeigen aus 1,0 / 1,6 / 2,3 m wählt den Schrank (beide
+  Renderer), Trigger startet das Öffnen.
 - **Die Abwehr der Zentrale** (`FlatRound.stepRepel`, `REPEL_RANGE` 9 m,
   `REPEL_COOLDOWN` 20 s): Steht der Techniker in der Zentrale und kommt das
   Monster näher, vergisst es, was es wahrgenommen hat, und geht in den Raum,

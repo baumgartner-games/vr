@@ -357,6 +357,8 @@ const _head = new THREE.Vector3(),
 const GOAL_SEAM: OutlineLook = { width: 0.014, maxGrow: 0.05, color: 0xffd84a };
 /** Die Säule über einer Markierung der Zentrale — gelb wie ihr Punkt auf der Karte. */
 const PIN_COLOUR = 0xffd84a;
+/** Näher als das (waagrecht, vom Kopf) gehen Säule, Ring und Pfeil aus (`stepPin`). */
+const GOAL_NEAR = 1.5;
 /** Die Säule über dem nächsten Ziel der Runde und der Pfeil dorthin (`stepPin`). */
 const GOAL_COLOUR = 0x5ff3ff;
 const _guideHead = new THREE.Vector3();
@@ -3167,7 +3169,18 @@ export class ShipExperience {
             return next ? { at: next.at, pinned: false } : null;
           })()
         : null;
-    const shown = !!goal && this.player && !this.crew.simulation && !this.crew.hidden;
+    // **Wer auf dem Feld des Ziels steht, braucht keine Säule mehr.** Das
+    // Ziel liegt im Schrank selbst, und die Säule (immer obenauf gezeichnet)
+    // lief mitten durch die Tür, die man öffnen soll — der gelbe Saum war
+    // daneben kaum zu sehen. Gemeldet: _„Der ziel marker kann gerne
+    // verschwinden wenn ich auf dem feld stehe davon."_ Dieselbe Grenze wie
+    // beim Pfeil (`GOAL_NEAR`).
+    let near = false;
+    if (goal) {
+      ctx.rig.getHeadPosition(_guideHead);
+      near = Math.hypot(goal.at.x - _guideHead.x, goal.at.z - _guideHead.z) < GOAL_NEAR;
+    }
+    const shown = !!goal && !near && this.player && !this.crew.simulation && !this.crew.hidden;
     this.pinBeacon.visible = shown;
     this.guideArrow.visible = shown && immersive && this.crew.hp > 0;
     if (!shown) return;
@@ -3190,7 +3203,7 @@ export class ShipExperience {
     const dz = goal.at.z - _guideHead.z;
     const far = Math.hypot(dx, dz);
     // Wer davorsteht, braucht keinen Pfeil mehr.
-    this.guideArrow.visible = far > 1.5;
+    this.guideArrow.visible = far > GOAL_NEAR;
     this.guideArrow.position.set(
       _guideHead.x + _guideForward.x * 0.55,
       _guideHead.y - 0.5,
@@ -3660,7 +3673,19 @@ export class ShipExperience {
     // `objectives()` den Raum (`rules/roundSetup.goalPrecision`), und dann
     // leuchtet hier nichts.
     const goal = this.host.objectives?.()[0];
-    this.seam(goal?.kind === 'crate' ? goal.id : '');
+    // **Und nicht mehr, wenn man davorsteht** (`GOAL_NEAR`, wie die Säule):
+    // Der Saum des Ziels hat dasselbe Gelb wie der Saum beim Zeigen
+    // (`core/highlight.HIGHLIGHT_COLOR`), und wer mit der Hand auf die
+    // Zielkiste zeigte, sah darum keinen Unterschied — gemeldet: _„nicht
+    // erkennbar kein highlight wenn ich daneben stehe und darauf zeige mit
+    // einer freien hand"_. Auf dem Feld ist der Saum beim Zeigen das einzige
+    // Leuchten an der Kiste.
+    let atGoal = false;
+    if (goal?.kind === 'crate') {
+      this.host.ctx.rig.getHeadPosition(_guideHead);
+      atGoal = Math.hypot(goal.at.x - _guideHead.x, goal.at.z - _guideHead.z) < GOAL_NEAR;
+    }
+    this.seam(goal?.kind === 'crate' && !atGoal ? goal.id : '');
     // Das Röntgengerät blendet die Kennzeichen der noch vollen Kisten ein —
     // sein Schild hing hier jahrelang unbenutzt herum, während stattdessen ein
     // Inhaltsschild dauerhaft am Schrank klebte.
