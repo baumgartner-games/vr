@@ -1010,6 +1010,10 @@ export const ELEMENTS: readonly GameElement[] = [
   piece('supply-box', 'Vorratsbox', null, [{ model: bits('crate') }]),
   // **Der Pizzaofen** — zum Ansehen, ohne Zweck.
   piece('pizza-oven', 'Pizzaofen', null, [{ model: bits('pizza_oven') }]),
+  // **Der Kühlschrank** — zum Ansehen, ohne Zweck. Steht in „Unser Haus“
+  // (`zuhause/zuhausePlan.ts`) für den Hochschrank der Küche; einen
+  // Hochschrank mit Backofen hat das Regal nicht.
+  piece('fridge', 'Kühlschrank', null, [{ model: bits('fridge_A') }]),
   // Der runde Tisch mit roter Decke: 1,5 m, auf 2 × 2 Kacheln.
   {
     id: 'table-round',
@@ -1247,7 +1251,7 @@ export const KITCHEN_FOLDERS: readonly FurnitureFolder[] = [
   {
     id: 'counters',
     label: 'Arbeitsplatten',
-    elements: ['counter', 'kitchen-table'],
+    elements: ['counter', 'kitchen-table', 'fridge'],
     cover: { element: 'kitchen-table' },
   },
   {

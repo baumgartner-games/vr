@@ -109,11 +109,13 @@ export class HausbauWorld extends TestRestaurantWorld {
   private readonly papers = new WeakMap<PhysicsBody, WallPaper>();
   /** Welche Wände gerade Eigenes tragen — damit das Hervorheben wieder weggeht. */
   private readonly skinned = new Set<PhysicsBody>();
+  /** Ob eine Tapete ohne die Hand dazukam (`paperWall`) und noch gemalt werden muss. */
+  private paperPending = false;
   /** Die Seiten, die die Tapete in der Hand gerade bekäme. */
   private room: { walls: StandingWall[]; faces: PieceFace[] } | null = null;
   private clock = 0;
   /** **Der Bodenbelag je Kachel** (`x,z` → Platte), wo er vom Prototyp-Boden abweicht. */
-  private readonly floors = new Map<string, string>();
+  protected readonly floors = new Map<string, string>();
   /**
    * **Der halbe Belag** (`x,z,level`) auf Kacheln mit einer Wand unter 45°
    * (`flooring.halveSlanted`): die Platte auf der Hälfte ohne die Ecke
@@ -217,6 +219,11 @@ export class HausbauWorld extends TestRestaurantWorld {
   protected override buildProps(): void {
     super.buildProps();
     if (!this.context) return;
+    this.buildHouse();
+  }
+
+  /** Die Wände des Hauses dieser Welt (`housePlan.houseWalls`) — eine andere Welt stellt ihr eigenes hin. */
+  protected buildHouse(): void {
     for (const wall of houseWalls())
       void this.placeModel(wall.path, new THREE.Vector3(wall.x, wall.y, wall.z), wall.yaw);
   }
@@ -486,7 +493,7 @@ export class HausbauWorld extends TestRestaurantWorld {
    */
   private cutAbove(ctx: WorldContext): void {
     const graph = this.grid?.graph;
-    const inside = !ctx.topDown && this.underRoof();
+    const inside = !ctx.topDown && this.cutsFromEyes() && this.underRoof();
     const level = this.level();
     const key =
       inside && graph ? `${level}|${graph.version}|${this.skinned.size}|${this.levelMarks}` : '';
@@ -494,6 +501,25 @@ export class HausbauWorld extends TestRestaurantWorld {
     bringBack(this.cut);
     this.cutFor = key;
     if (inside) cutAway(this.root, level, this.cut);
+  }
+
+  /**
+   * **Ob die Welt aus den Augen aufschneidet** — der Hausbau ja: Dort baut man
+   * oben und will von unten sehen, was man tut. Eine Welt zum Hindurchgehen
+   * (`zuhause/ZuhauseWorld.ts`) will über dem Kopf die Decke sehen.
+   */
+  protected cutsFromEyes(): boolean {
+    return true;
+  }
+
+  /**
+   * **Eine Wand von vornherein tapezieren** — für eine Welt, deren Haus schon
+   * Tapete trägt (Klinker an der Fassade). Gemalt wird im nächsten Bild
+   * (`paintWalls`).
+   */
+  protected paperWall(entry: PhysicsBody, front: string | null, back: string | null): void {
+    this.papers.set(entry, { front, back });
+    this.paperPending = true;
   }
 
   /**
@@ -812,7 +838,8 @@ export class HausbauWorld extends TestRestaurantWorld {
    * eigenen Materialien zurück.
    */
   private paintWalls(): void {
-    if (!this.room && this.skinned.size === 0) return;
+    if (!this.room && this.skinned.size === 0 && !this.paperPending) return;
+    this.paperPending = false;
     const held = wallpaperOfItem(this.carried?.item)?.id ?? null;
     const glow = new Map<PhysicsBody, { front: boolean; back: boolean }>();
     const walls = this.standingWalls();

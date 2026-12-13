@@ -334,6 +334,7 @@ mit den Materialien des Regals.
 | Datei                           | Was                                                            |
 | ------------------------------- | -------------------------------------------------------------- |
 | `worlds/house/HausbauWorld.ts`  | die Welt: Katalog, Raum suchen, kleben, Wände bemalen          |
+| (Haken für Kinder)              | `buildHouse`, `paperWall`, `cutsFromEyes` — genutzt von [Unser Haus](zuhause.md) |
 | `worlds/house/housePlan.ts`     | Boden, Haus, Kisten, Tor, Ankunft                              |
 | `worlds/house/roomTrace.ts`     | welche Wandseiten zu einem Raum gehören                        |
 | `worlds/house/wallpaper.ts`     | die Tapeten und ihre Muster                                    |

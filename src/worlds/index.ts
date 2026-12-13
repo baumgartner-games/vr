@@ -145,6 +145,18 @@ export const WORLDS: WorldDefinition[] = [
     load: async () => new (await import('./house/HausbauWorld')).HausbauWorld(),
   },
   {
+    id: 'zuhause',
+    title: 'Unser Haus',
+    tagline: 'Eine Doppelhaushälfte nach Grundriss',
+    description:
+      'Ein Haus nach echtem Grundriss, zum Hindurchgehen: unten Essen, Kochen und Wohnen mit Kochinsel, Arbeitszimmer, Flur, Hauswirtschaftsraum und WC, über die Treppe nach oben zu Eltern, zwei Kinderzimmern und dem Bad. Klinker, Satteldach, hinten der Garten mit Obstbäumen, vorn die Straße. Wände, Böden und Möbel aus dem Katalog — umbauen geht wie im Hausbau.',
+    accent: 0xb5543c,
+    // Haus, Garten und ein Stück Straße von oben.
+    topDownSpan: 30,
+    roles: ['vr', 'desktop', 'handheld'],
+    load: async () => new (await import('./zuhause/ZuhauseWorld')).ZuhauseWorld(),
+  },
+  {
     id: 'plateup',
     title: 'Restaurant',
     tagline: 'Küche und Gastraum, neu aus dem Möbelkatalog',
