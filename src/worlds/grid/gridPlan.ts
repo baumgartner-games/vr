@@ -989,6 +989,48 @@ export class GridPlan {
   }
 
   /**
+   * **Eine Treppe mit Knick** — gewendelt oder halb gewendelt, wie sie in
+   * einem Wohnhaus steht (`worlds/zuhause`). Jede Kachel des Laufs sagt ihre
+   * Steigrichtung, oder sie ist ein **Absatz** (`landing`): ein Podest auf der
+   * Höhe, die der Lauf dort erreicht hat. Der Anstieg einer Etage verteilt
+   * sich gleich auf die Stufenkacheln, über jeder Kachel ist das Loch, und die
+   * letzte mündet in Richtung ihrer Steigung auf die Etage darüber — wie bei
+   * `stairs`, nur ohne gerade Linie.
+   *
+   * Die Ecke ist ein Absatz und keine Stufenkachel in die neue Richtung: Eine
+   * solche stieg quer zur Laufrichtung an, und wer von der Seite hineinlief,
+   * stand vor 35–50 cm Stufe (gemessen, der Autostep schafft 32).
+   */
+  windingStairs(
+    path: ReadonlyArray<{
+      readonly x: number;
+      readonly z: number;
+      readonly dir: Dir;
+      readonly landing?: boolean;
+    }>,
+    level = 0,
+  ): this {
+    const flights = path.filter((step) => !step.landing).length;
+    if (flights === 0) return this;
+    const rise = this.graph.levelY(level + 1) - this.graph.levelY(level);
+    const each = rise / flights;
+    let lift = 0;
+    for (const step of path) {
+      if (step.landing) this.put('platform', step.x, step.z, step.dir, level, lift);
+      else {
+        this.put('stairs', step.x, step.z, step.dir, level, each, lift);
+        lift += each;
+      }
+      this.setEmpty(tileKey(step.x, step.z, level + 1));
+    }
+    const end = path[path.length - 1]!;
+    const last = tileKey(end.x, end.z, level);
+    const landing = tileKey(end.x + dirX(end.dir), end.z + dirZ(end.dir), level + 1);
+    connect(this.graph, `treppe:${last}`, last, landing, 'stairs', { cost: rise * 1.6 });
+    return this;
+  }
+
+  /**
    * **Ein Lauf über mehrere Kacheln** — der gemeinsame Kern von Treppe und
    * Rampe.
    *

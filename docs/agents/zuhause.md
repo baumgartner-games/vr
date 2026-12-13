@@ -84,11 +84,24 @@ Kacheln**, innen 9,8 × 6,8 m. Die Räume auf ganze Meter gerundet:
 - **Himmelsrichtungen der Welt**: Trennwand im Süden, Straße und Haustür im
   Osten, Garten im Westen, Giebel im Norden. Das Obergeschoss ist im Plan
   gegenüber dem Erdgeschoss um 90° gedreht gezeichnet.
-- **Die Treppe** ist im Plan gewendelt; der Hausbau kann nur gerade Läufe
-  (eine Kachel breit, drei Kacheln Stufen, die vierte ist der Stand oben).
-  Sie liegt zwischen Flur und HWR, steigt nach Westen, der Fuß ist vom Flur
-  her zu erreichen, oben mündet sie im Flur des Obergeschosses.
-  Zum Loch hin eine Brüstung aus Fensterwänden.
+- **Die Treppe ist halb gewendelt** (`STAIR_PATH`, `GridPlan.windingStairs`,
+  Dezember 2026): Treppenhaus x 4–7 × z 5–7. Vom Flur eine Stufenkachel nach
+  Süden, Absatz, eine nach Osten an der Trennwand entlang, Absatz, eine nach
+  Norden hinauf; oben steht man auf (6, 4) im Flur des Obergeschosses. Je
+  Stufenkachel 0,93 m (fünf Stufen). **Jede Stufenkachel wird von hinten
+  betreten**, gewendet wird auf den Absätzen: Eine Stufenkachel, die man von
+  der Seite betritt, ist eine Stufe von 35–50 cm, der Autostep schafft 32 —
+  so hing die erste Fassung mit einer Eckstufe. Ein Treppenhaus auf 2 × 2
+  Kacheln geht mit einem Meter je Kachel darum nicht; es ist 3 m breit
+  (Plan 2,4 m), und der HWR wird einen Meter schmaler. Oben ringsum eine
+  Brüstung aus Fensterwänden.
+  Gemeldet war: _„vermutlich erdgeschoss und obergeschoss vertauscht. Und es
+  wirkt nicht als wenn es wirklich maßstab getreu ist?"_ Nachgemessen, indem
+  die Wände des Spiels über beide Grundrisse gelegt wurden (EG 94,7 px/m, OG
+  um 90° gedreht 107,5 px/m): Außenmaß und Räume passten auf rund 30 cm, aber
+  die erste Fassung hatte die Treppe quer im Flur, den HWR darunter und das
+  Bad oben über Flur und Treppenhaus gezogen. Jetzt: Flur unten zwei Reihen,
+  Bad oben x 7–10 × z 3–7.
 - **Keine Schrägen und keine Gaube**: Die Wände oben sind volle 2,8 m, das
   Dach sitzt darauf. Dachfenster fehlen.
 - **Grundstück**: 44 × 24 Kacheln — Garten im Westen mit sieben Bäumen,

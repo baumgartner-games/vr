@@ -61,7 +61,7 @@ export class ZuhauseWorld extends HausbauWorld {
   }
 
   protected override welcome(): string {
-    return 'Unser Haus · Erdgeschoss, Treppe im Flur, oben Bad und drei Zimmer';
+    return 'Unser Haus · Erdgeschoss, gewendelte Treppe, oben Bad und drei Zimmer';
   }
 
   protected override skyColor(): number {

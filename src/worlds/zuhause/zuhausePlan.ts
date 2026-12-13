@@ -9,8 +9,8 @@ import {
   type ShelfWall,
 } from '../grid/shelfWalls';
 import type { NavRect } from '../nav/navBuild';
-import { DIR_N, DIR_W } from '../nav/navTile';
-import { STAIR_STEPS, STOREY } from '../house/stairPlan';
+import { DIR_E, DIR_N, DIR_S } from '../nav/navTile';
+import { STOREY } from '../house/stairPlan';
 
 /**
  * **Unser Haus** — eine Doppelhaushälfte nach Grundriss, zum Hindurchgehen.
@@ -152,11 +152,17 @@ function lineWalls(out: HouseWall[], wall: WallLine, level: number): void {
  * **Erdgeschoss** (Kacheln des Hauses, x nach Osten 0–10, z nach Süden 0–7):
  *
  * - Essen/Kochen/Wohnen, L-förmig: x 0–7 × z 0–3 und x 0–4 × z 3–7 (37 m²)
- * - Abstellen/Arbeiten: x 7–10 × z 0–3 (9 m²)
- * - Flur: z 3 von x 4 bis 10, dazu (4, 4), (8, 4), (9, 4) und die Nische
- *   (4, 5)–(4, 6) mit der Garderobe (11 m²)
- * - Treppe: z 4, x 5–7, steigt nach Westen, der Stand oben ist (4, 4)
- * - Hauswirtschaftsraum: x 5–9 × z 5–7 (8 m²), WC: x 9–10 × z 5–7 (2 m²)
+ * - Abstellen/Arbeiten: x 7–10 × z 0–3 (9 m²), Tür vom Flur bei x 8
+ * - Flur: x 4–10 × z 3–5, zwei Reihen (12 m²)
+ * - Treppe, halb gewendelt (`STAIR_PATH`): Treppenhaus x 4–7 × z 5–7, vom
+ *   Flur nach Süden, an der Trennwand entlang nach Osten, nach Norden hinauf;
+ *   oben steht man im Flur des Obergeschosses auf (6, 4). Auf dem Plan ist es
+ *   2,4 m breit, auf dem Gitter 3 m — der HWR wird dafür einen Meter schmaler.
+ * - Hauswirtschaftsraum: x 7–9 × z 5–7 (4 m², auf dem Plan 6,56), WC: x 9–10 × z 5–7 (2 m²)
+ *
+ * Nachgemessen am Grundriss (Dezember 2026): Wände des Spiels über den Plan
+ * gelegt, Außenmaße und Räume auf etwa 30 cm genau; die erste Fassung hatte
+ * die Treppe quer im Flur und den HWR darunter.
  */
 const GROUND_FLOOR: readonly WallLine[] = [
   // Fassade: Giebel im Norden, Trennwand im Süden, Garten im Westen, Straße im Osten.
@@ -167,10 +173,9 @@ const GROUND_FLOOR: readonly WallLine[] = [
   // Innen.
   { alongX: false, line: 4, from: 3, spec: 'dwww' },
   { alongX: false, line: 7, from: 0, spec: 'www' },
-  { alongX: true, line: 3, from: 4, spec: 'wwwdww' },
-  { alongX: true, line: 4, from: 5, spec: 'www' },
+  { alongX: true, line: 3, from: 4, spec: 'wwwwdw' },
   { alongX: true, line: 5, from: 4, spec: '.wwwdd' },
-  { alongX: false, line: 5, from: 5, spec: 'ww' },
+  { alongX: false, line: 7, from: 5, spec: 'ww' },
   { alongX: false, line: 9, from: 5, spec: 'ww' },
 ];
 
@@ -179,9 +184,12 @@ const GROUND_FLOOR: readonly WallLine[] = [
  *
  * - Kind II: x 0–5 × z 0–3, Kind: x 5–10 × z 0–3 (je 15 m², Fenster im Giebel)
  * - Eltern: x 0–4 × z 3–7 (16 m²)
- * - Flur: z 3 von x 4 bis 8 und der Stand der Treppe (4, 4) (5 m²)
- * - Bad: x 8–10 × z 3–7 und x 4–8 × z 5–7 (16 m², zwei Fenster zur Straße)
- * - Über der Treppe das Loch, zum Flur hin eine Brüstung aus Glas.
+ * - Flur: x 4–7 × z 3–5 und die Kachel (5, 5) zwischen den Läufen
+ * - Bad: x 7–10 × z 3–7 (12 m², zwei Fenster zur Straße), Tür vom Flur bei z 3
+ * - Über der Treppe das Loch, ringsum eine Brüstung aus Glas.
+ *
+ * Der Grundriss oben liegt gegenüber dem unten um 90° gedreht auf dem Blatt;
+ * gedreht passen Trennwand, Giebel und Treppenhaus aufeinander.
  */
 const UPPER_FLOOR: readonly WallLine[] = [
   { alongX: true, line: 0, from: 0, spec: 'wwwnwwnwww', outside: 'back' },
@@ -191,10 +199,31 @@ const UPPER_FLOOR: readonly WallLine[] = [
   { alongX: false, line: 5, from: 0, spec: 'www' },
   { alongX: true, line: 3, from: 0, spec: 'wwwwdwdwww' },
   { alongX: false, line: 4, from: 3, spec: 'dwww' },
-  { alongX: true, line: 4, from: 5, spec: 'ffn' },
-  { alongX: false, line: 8, from: 3, spec: 'dw' },
-  { alongX: true, line: 5, from: 4, spec: 'wwww' },
+  // Brüstung ums Treppenloch: zum Flur hin über (4, 5), und rund um die
+  // Kachel (5, 5) zwischen den Läufen. Offen bleibt (6, 4) → (6, 5), wo man ankommt.
+  { alongX: true, line: 5, from: 4, spec: 'n' },
+  { alongX: false, line: 5, from: 5, spec: 'n' },
+  { alongX: false, line: 6, from: 5, spec: 'n' },
+  { alongX: true, line: 6, from: 5, spec: 'n' },
+  { alongX: false, line: 7, from: 3, spec: 'dwww' },
 ];
+
+/**
+ * **Die Treppe, halb gewendelt**, im Treppenhaus x 4–7 × z 5–7: vom Flur
+ * eine Stufenkachel nach Süden, Absatz, eine nach Osten an der Trennwand
+ * entlang, Absatz, eine nach Norden hinauf (je 0,93 m, fünf Stufen). Oben
+ * mündet sie auf (6, 4) im Flur des Obergeschosses. **Jede Stufenkachel wird
+ * von hinten betreten**, gewendet wird nur auf den Absätzen: Eine Stufenkachel
+ * von der Seite betreten ist eine Stufe von 35–50 cm, und der Autostep
+ * schafft 32 (gemessen, so hing die erste Fassung an der Ecke).
+ */
+const STAIR_PATH = [
+  { x: 4, z: 5, dir: DIR_S },
+  { x: 4, z: 6, dir: DIR_E, landing: true },
+  { x: 5, z: 6, dir: DIR_E },
+  { x: 6, z: 6, dir: DIR_N, landing: true },
+  { x: 6, z: 5, dir: DIR_N },
+] as const;
 
 /** **Alle Wände des Hauses**, beide Geschosse, als Stücke aus dem Regal. */
 export function zuhauseWalls(): HouseWall[] {
@@ -215,8 +244,8 @@ export const FLOOR_STONE = 'dungeon/floor_tile_small.glb';
 
 /** Die Fliesenräume, lokal: WC und HWR unten, das Bad oben. */
 function tiledAt(x: number, z: number, level: number): boolean {
-  if (level === 0) return x >= 5 && z >= 5;
-  if (level === 1) return (x >= 8 && z >= 3) || (x >= 4 && z >= 5);
+  if (level === 0) return x >= 7 && z >= 5;
+  if (level === 1) return x >= 7 && z >= 3;
   return false;
 }
 
@@ -250,12 +279,12 @@ export function zuhauseFloor(x: number, z: number, level: number): string | null
 const CEILING_FROM = STOREY - 0.18;
 const CEILING_TO = STOREY - 0.04;
 
-/** Die Decke des Erdgeschosses in Rechtecken, lokal — ohne das Loch über der Treppe (x 5–8, z 4). */
+/** Die Decke des Erdgeschosses in Rechtecken, lokal — ohne das Loch über der Treppe (x 4–7, z 5–7 außer (5, 5)). */
 const CEILING_RECTS: readonly NavRect[] = [
-  { x: 0, z: 0, w: HOUSE_DEPTH, d: 4 },
-  { x: 0, z: 4, w: 5, d: 1 },
-  { x: 8, z: 4, w: 2, d: 1 },
-  { x: 0, z: 5, w: HOUSE_DEPTH, d: 2 },
+  { x: 0, z: 0, w: HOUSE_DEPTH, d: 5 },
+  { x: 0, z: 5, w: 4, d: 2 },
+  { x: 5, z: 5, w: 1, d: 1 },
+  { x: 7, z: 5, w: 3, d: 2 },
 ];
 
 /**
@@ -271,8 +300,8 @@ export function zuhausePlan(): GridPlan {
   plan.floor(ZUHAUSE_GROUND);
   plan.floor({ ...HOUSE, level: 1 });
   plan.floor({ ...HOUSE, level: 2 });
-  // Die Treppe: Fuß bei (7, 4), drei Kacheln Stufen nach Westen, oben der Stand (4, 4).
-  plan.stairs(HOUSE_X + 7, HOUSE_Z + 4, DIR_W, 0, STAIR_STEPS);
+  // Die Treppe, halb gewendelt (`STAIR_PATH`), oben der Stand (6, 4).
+  plan.windingStairs(STAIR_PATH.map((s) => ({ ...s, x: HOUSE_X + s.x, z: HOUSE_Z + s.z })));
   // **Die Decke über dem Erdgeschoss** — die Platten oben haben keine
   // Unterseite, und von unten sah man durch den Boden die Betten. Eine Masse
   // wie die Decke eines Zimmers (`GridPlan.room`), aber um das Treppenloch
@@ -346,10 +375,9 @@ const FURNITURE: readonly ElementSpot[] = [
   inside('arbeit-stuhl', 'furniture-chair-desk-a', 8, 1, 'N'),
   inside('arbeit-regal', 'furniture-cabinet-medium-decorated', 7, 0, 'S'),
   // Flur, HWR, WC.
-  inside('garderobe', 'coat-rack', 4, 6, 'N'),
-  inside('hwr-schrank-1', 'furniture-cabinet-medium', 5, 6, 'N'),
-  inside('hwr-schrank-2', 'furniture-cabinet-medium', 6, 6, 'N'),
-  inside('hwr-becken', 'sink', 7, 6, 'N'),
+  inside('garderobe', 'coat-rack', 6, 3, 'S'),
+  inside('hwr-schrank-1', 'furniture-cabinet-medium', 7, 6, 'N'),
+  inside('hwr-becken', 'sink', 8, 6, 'N'),
   inside('wc-becken', 'sink', 9, 6, 'N'),
   // Obergeschoss: Eltern.
   inside('eltern-bett', 'furniture-bed-double-b', 0, 4, 'E', 1),
@@ -365,8 +393,8 @@ const FURNITURE: readonly ElementSpot[] = [
   inside('kind-stuhl', 'furniture-chair-desk-a', 5, 1, 'N', 1),
   inside('kind-teppich', 'furniture-rug-oval-a', 7, 1, 'S', 1),
   // Bad: Waschtisch mit zwei Becken an der Trennwand.
-  inside('bad-becken-1', 'sink', 5, 6, 'N', 1),
-  inside('bad-becken-2', 'sink', 6, 6, 'N', 1),
+  inside('bad-becken-1', 'sink', 7, 6, 'N', 1),
+  inside('bad-becken-2', 'sink', 8, 6, 'N', 1),
   inside('bad-teppich', 'furniture-rug-rectangle-a', 8, 4, 'S', 1),
 ];
 
