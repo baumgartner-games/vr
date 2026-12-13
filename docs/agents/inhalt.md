@@ -1920,6 +1920,10 @@ im Spiel also zwei Kacheln —, und in eine
   6/8/10/12 größere Räume mit Gängen und drei Entitäten mit eigener Wahrnehmung. Sichere Tests bleiben bei ausgeschaltetem Licht gegnerfrei;
   vier Lehrzimmer liegen abseits der Missionskarte. Ausführlich:
   _Haunting / Orbital: Raumstation für eine Quest und zwei Mobilgeräte_.
+- **Wüstenhof** (`worlds/shooter/`, `#wuestenhof`, Dezember 2026): ein
+  taktischer Shooter in einer eigenen Wüstenstadt — Pistole gegen fünf Bots,
+  Bombe auf Platz A oder B legen oder alle ausschalten; langer Gang, Steg auf
+  Etage 1, überdachte Stollen. Ausführlich: [Wüstenhof](./wuestenhof.md).
 - **Klettern** (`worlds/climb/`, Zone der Testwelt in `test/zones/climb.ts`):
   die Stelle, an der der **Greifknopf etwas anderes tut**. Überall sonst nimmt
   Greifen ein Ding in die Hand; hier hängt es den ganzen Spieler an die Wand.

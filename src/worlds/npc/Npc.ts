@@ -333,6 +333,17 @@ export class Npc {
     this.lunging = Math.max(this.lunging, seconds);
   }
 
+  /**
+   * **In diese Richtung schauen** — für eine Welt, die selbst zielt (der
+   * Shooter, `shooter/ShooterBots.ts`). Wer steht und keinen Auftrag hat,
+   * behält die Richtung (`npcBrain.errand`); wer läuft, dreht das Hirn
+   * wieder zum nächsten Wegpunkt.
+   */
+  face(yaw: number): void {
+    this.yaw = yaw;
+    this.model.rotation.y = yaw;
+  }
+
   setSpeed(speed: number): void {
     this.tuning.speed = speed;
     if (this.navigatorTuning) this.navigatorTuning.speed = speed;

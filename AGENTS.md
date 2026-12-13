@@ -189,6 +189,8 @@ Stichpunkten).
 - **[Das Restaurant](docs/agents/burgerladen.md)** (vormals Burgerladen, `#plateup`) — Küche und Gastraum, im September 2026 neu aus dem Möbelkatalog: Fliesen, Dielen, die Regalwände der Test Navigation auf den Fugen (auch im Katalog unter _Wände_, _Türen_, _Fenster_), die Küche als Spielelemente, noch ohne Tische und Gäste (`plateup/plateUpRoom.ts`). Darunter das Spiel nach _PlateUp!_, wie es bis dahin war (Commit `56462b6`).
   Darin: Neu aus dem Möbelkatalog · Das Spiel bis September 2026 · Was wo liegt · Wie es aussieht · Der Spielablauf · Steuerung · Zum Prüfen · Offen.
 
+- **[Wüstenhof](docs/agents/wuestenhof.md)** (`#wuestenhof`) — Taktischer Shooter in einer eigenen Wüstenstadt (Nachfolger der gelöschten Dust-Welt): zwei Lager, Plätze A und B, langer Gang, Steg auf Etage 1 mit Treppen, überdachte Stollen, Tore und Doppeltüren aus Regalwänden, Kisten als Spielelemente. Pistole gegen fünf Bots, Bombe legen oder alle ausschalten.
+  Darin: Die Karte · Eine Runde · Die Bots · Anzeige und Steuerung · Licht und Bildrate · Test · Offen · Was wo liegt.
 - **[Hexland](docs/agents/hexland.md)** (`#hexland`) — Ein _Dorfromantik_-Klon aus den Kacheln von `medieval-hexagon`: Partie wie im Brettspiel (45 Kacheln, 25 Aufträge, drei offene Aufträge mit genauer Zielgröße, Flaggen, längster Fluss und Weg) oder Kreativ-Modus mit Kachel-Katalog, eigener Menü-Reiter (`World.menuTab`). Brille: Weltbau, der skaliert; am Schirm nur von oben (`World.onlyTopDown`), ohne Figur, Leiste ⟲ ✓ ⟳, Gesten zum Neigen und Drehen; alles ebenerdig.
   Darin: Das Spiel (Partie, Kreativ-Modus, der Reiter) · Bedienung — eine für alle Ansichten · Wie es gebaut ist · Offen.
 
