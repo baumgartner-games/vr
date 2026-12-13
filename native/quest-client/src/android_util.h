@@ -13,3 +13,12 @@ bool acquireLowLatencyWifi(android_app* app);
 
 /// Zeilen Text mit android.graphics.Canvas in RGBA-Pixel (w × h, vormultipliziert) zeichnen.
 bool drawText(android_app* app, const std::vector<std::string>& lines, int w, int h, std::vector<uint8_t>& rgba);
+
+/// Das Spiele-Menü als Bild (w × h, RGBA vormultipliziert): Titel, Zeilen (Titel + Hinweis),
+/// die Zeile `hover` hervorgehoben (-1 = keine), unten eine Statuszeile.
+struct MenuRow {
+  std::string title, hint;
+  bool active = false;
+};
+bool drawMenu(android_app* app, const std::string& title, const std::vector<MenuRow>& rows, int hover,
+              const std::string& status, int w, int h, int rowTop, int rowH, std::vector<uint8_t>& rgba);

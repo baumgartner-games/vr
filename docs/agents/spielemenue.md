@@ -1,0 +1,191 @@
+# Spiele-Menü: Mac-Spiele aus der Quest-App starten
+
+Ein Kapitel des [Projektwissens](../../AGENTS.md) — dort steht der Wegweiser
+über alle, und dort stehen die Arbeitsregeln.
+
+Gewünscht: _„Gerne weitere Spiele wie Autospiel DiRT umsetzen. Oder andere
+Spiele in Steam. […] Und Dokument auf dem Desktop, wie ich die Spiele starte —
+oder besser in der App auf der Quest einbauen.“_ — Die native Quest-App
+([Fernrendern, „Native App“](fernrendern.md#native-app-dezember-2026)) zeigt
+nach dem Verbinden eine **Liste der Spiele**, die auf dem Mac installiert sind;
+eine Wahl startet das Spiel am Mac, nimmt sein Fenster auf und schickt die
+Controller als Tasten hinein. Der Mac-Host läuft als **Hintergrunddienst**, der
+Besitzer braucht kein Terminal.
+
+Stand Dezember 2026: läuft von Ende zu Ende (Menü in der Brille, Wahl,
+Garry's Mod, Mac-Bildschirm, Prüfraum). Die gewünschten Rennspiele DiRT 3 und
+GRID 2 gibt es für den Mac nur als 32-Bit-Programme — siehe
+[Rennspiele](#rennspiele-dirt-3-und-grid-2).
+
+## Ablauf
+
+```
+Quest: BGVR Fernbild öffnen
+  → findet den Mac (Broadcast), Mac schickt das Menü        (Paket MENU, je Sekunde und bei Änderung)
+  → Tafel 1,4 m vor einem: zeigen + Abzug (oder Stick + A/X)
+  → SELECT <id> an den Mac                                   (zweimal; nach 1 s noch einmal, bis bestätigt)
+Mac: bgvr-host --menue (launchd)
+  → altes Spiel beenden (SIGTERM an den Prozess des Profils), neues starten (steam_osx -applaunch / Skript)
+  → Bildquelle des Profils (window, display, gmod, test), Eingabe-Belegung des Profils
+  → MENU mit „aktiv <id> <Status>“; sobald Bilder fließen, verschwindet die Tafel
+Quest: linker Menü-Knopf lang (0,8 s) → SELECT "" → Spiel wird beendet, Tafel kommt wieder
+```
+
+- **Protokoll:** zwei neue Pakete in `protocol.h`/`Protocol.swift` (`kMenu = 9`,
+  `kSelect = 10`), beide reiner Text. MENU: Zeilen `aktiv\t<id>\t<status>`,
+  `leinwand\t<breite>\t<abstand>\t<radius>\t<höhe>`, `rechte\t<bildschirm>\t<bedienung>`,
+  `spiel\t<id>\t<titel>\t<hinweis>` (höchstens ein Paket, ≈ 1180 B). Ein Host
+  ohne `--menue` schickt kein MENU — dann verhält sich die App wie vorher
+  (zeigt gleich das Bild).
+- **Tafel:** Quad-Ebene im LOCAL-Raum (Kopf beim Start; System-Neuausrichten
+  mit dem Meta-Knopf verschiebt sie mit), gezeichnet mit `android.graphics.Canvas`
+  (`drawMenu` in `android_util.cpp`) nur, wenn sich etwas ändert; ein kleines
+  Quadrat zeigt, wohin der Strahl trifft. Ohne Mac steht dort „Suche den Mac …“.
+- **Leinwand:** flache Quellen als **Zylinder-Ebene**
+  (`XR_KHR_composition_layer_cylinder`), Maße aus dem Profil — fest im Raum,
+  der Kopf frei; Neu-Ausrichten mit dem Meta-Knopf (gedrückt halten). Radius 0
+  oder ohne Erweiterung: flache Quad-Ebene.
+- **Menü-Knopf kurz** geht als Knopf 2 der linken Hand an den Mac (150 ms Puls),
+  die Belegung `links.menue` macht daraus z. B. Esc (Pause im Spiel).
+- **Sparsam:** Im Menü gibt es keine Quelle und keinen Encoder (`stopSource`,
+  `encoder.reset`); der Host blockiert in `recvfrom`. Fünf Minuten ohne Pose
+  (Brille ab) → laufendes Spiel beenden.
+
+## Die Profile: `native/mac-host/spiele.json`
+
+Ein neues Spiel ist ein Eintrag — der Host meldet der Quest nur, was
+installiert ist (`appmanifest_<id>.acf` mit StateFlags-Bit 4, in allen
+Steam-Bibliotheken aus `libraryfolders.vdf`; `zusatz` für Karten aus anderen
+Spielen) **und starten kann**: Ist jedes Programm in den `.app` des Spielordners
+ein reines 32-Bit-Mach-O (`Steam.runs64`, liest nur den Kopf), bleibt es mit
+einer Zeile im Protokoll draußen.
+
+| Feld | Bedeutung |
+| --- | --- |
+| `id`, `titel`, `hinweis` | Kennung, Zeile im Menü, kleine Zeile darunter (Knöpfe) |
+| `steam`, `zusatz` | Steam-App-ID; weitere IDs, die installiert sein müssen |
+| `argumente` | Startargumente für `steam_osx -applaunch <steam> …` |
+| `skript` | statt Steam: Skript relativ zur Wurzel des Repositorys, mit Argumenten (Garry's Mod: `native/gmod-vr/spiel-starten.sh de_dust2`) |
+| `quelle` | `window` (Fenster), `display` (ganzer Bildschirm), `gmod`, `test` (Prüfraum) |
+| `fenster` | Teil von Fenstertitel oder App-Name; der Host sucht, bis es da ist, und nimmt neu auf, wenn es wechselt (Startfenster → Spiel, andere Größe) |
+| `prozess` | Teil des Programmpfads (`ps -o comm`, nicht die Kommandozeile — sonst träfe `pkill -f` auch Shells mit dem Pfad im Befehl), zum Erkennen und Beenden |
+| `eingabe` | Name einer Belegung aus `eingaben` (fehlt: keine Tasten) |
+| `umschalten` | läuft derselbe Prozess schon: Text per UDP an 127.0.0.1:`udp` statt Neustart (Garry's Mod: `CMD map …`) |
+| `leinwand` | `breite`, `abstand`, `radius` (0 = flach), `hoehe` in Metern |
+| `fps` | Bildrate der Aufnahme |
+
+**Belegungen** (`eingaben`): `lenken` (zwei Tasten, Pulsweite), `achsen`
+(`von`: `links|rechts` + `.abzug`, `.griff`, `.stick.x`, `.stick.y`; `plus`/`minus`
+Taste, `puls` ja/nein) und `knoepfe` (`rechts.a`, `rechts.b`, `links.x`,
+`links.y`, `links.stickdruck`, `rechts.stickdruck`, `links.menue` → Taste).
+Tastennamen in `InputMapper.swift` (`KeyNames`: Buchstaben, Ziffern, `hoch`,
+`runter`, `links`, `rechts`, `enter`, `esc`, `space`, `shift`, `f1`…).
+
+## Eingaben ohne Mod
+
+Ein **virtuelles Gamepad** wäre für Rennspiele das Richtige, geht unter macOS
+aber nicht ohne Apple: `IOHIDUserDeviceCreate(WithProperties)` gibt ohne das
+Entitlement `com.apple.developer.hid.virtual.device` `nil` zurück; trägt man es
+selbst ein (ad hoc signiert), beendet AMFI das Programm sofort (Exit 137).
+Ausprobiert Dezember 2026. Das Entitlement vergibt Apple nur auf Antrag
+(DriverKit), Kernel-Erweiterungen wie foohid laufen auf Apple Silicon nur mit
+herabgesetzter Sicherheit — beides verworfen.
+
+Darum **Tastatur per `CGEvent`** (`InputMapper.swift`), Takt 5 ms:
+
+- **Analoge Werte als Pulsweite:** je 50 ms ist die Taste so lange gedrückt,
+  wie der Wert groß ist (unter 0,12 nie, über 0,9 immer). Gas = rechter Abzug,
+  Bremse = linker Abzug.
+- **Lenken:** linker Stick; **beide Griffe gedrückt = Lenkrad** (Winkel der
+  Linie zwischen den Händen, rechte Hand tiefer = rechts); **nur rechter Griff =
+  Neigung** des rechten Controllers. Voller Einschlag bei `vollerEinschlag`
+  Grad (Vorgabe 90).
+- Tasten gehen **nur hinaus, solange das Spiel vorne ist**
+  (`NSWorkspace.frontmostApplication` gegen den Prozess des Profils, alle
+  250 ms) und nur mit frischer Pose (< 0,3 s) — sonst wird alles losgelassen.
+  **Falle:** `frontmostApplication` bleibt auf dem Startwert stehen, wenn der
+  Hauptfaden in `dispatchMain()` läuft — NSWorkspace erfährt Wechsel nur über
+  die RunLoop. Darum endet `main.swift` mit `RunLoop.main.run()`.
+- Geprüft mit einem Testfenster, das Tastendrücke zählt: Stick 0,5 → Pfeil
+  rechts 20 × je Sekunde, zusammen ≈ 480 ms gedrückt (Pulsweite stimmt); Abzug
+  voll → Pfeil hoch dauerhaft gedrückt.
+  Nach dem Start holt der Host das Spiel einige Male nach vorne (3–40 s).
+- Braucht die Freigabe **Bedienungshilfen** für „BGVR Host“.
+
+## Der Dienst: `native/mac-host/dienst.sh`
+
+```
+native/mac-host/dienst.sh             # bauen, als ~/Applications/BGVR Host.app, launchd-Agent laden
+native/mac-host/dienst.sh status      # läuft er, Rechte, Protokoll (~/Library/Logs/bgvr-host.log)
+native/mac-host/dienst.sh stoppen     # anhalten — nötig, um bgvr-host von Hand zu starten (Port 47800)
+native/mac-host/dienst.sh starten | entfernen
+```
+
+- launchd-Agent `de.baumgartner.vr.host` (`~/Library/LaunchAgents/`),
+  `RunAtLoad`, `KeepAlive`, `ProcessType Interactive`, **`AbandonProcessGroup`**
+  (gestartete Spiele bleiben, wenn der Dienst neu startet).
+- Die App-Hülle hat eine eigene Kennung und ist **ad hoc** signiert. macOS
+  bindet die Freigaben an die Signatur, darum fasst `dienst.sh` die App nur an,
+  wenn sich das Programm geändert hat (`cmp`) — sonst bleiben die Freigaben.
+  `SIGNIEREN=1 dienst.sh` nimmt das erste Entwicklerzertifikat (Freigaben
+  überleben dann auch Neubauten), macOS fragt dabei aber nach dem
+  Schlüsselbund-Passwort — ein Agent kann diesen Dialog weder bedienen noch
+  wegklicken (SecurityAgent nimmt keine künstlichen Klicks an), darum nie von
+  selbst.
+- `spiele.json` liegt als Kopie in `~/Library/Application Support/BGVR/`
+  (nach Änderungen `dienst.sh` erneut; die App bleibt dabei unangetastet);
+  Skripte laufen aus dem Haupt-Checkout (`git worktree list`, erster Eintrag;
+  `REPO=` überschreibt).
+- Beim ersten Start fragt der Host nach **Bildschirmaufnahme**
+  (`CGRequestScreenCaptureAccess`) und **Bedienungshilfen**
+  (`AXIsProcessTrustedWithOptions`) — beides muss der Besitzer einmal in den
+  Systemeinstellungen einschalten (Datenschutz & Sicherheit → Bildschirm- und
+  Systemaudioaufnahme bzw. Bedienungshilfen → „BGVR Host“), danach
+  `dienst.sh starten`. Was fehlt, steht in der Tafel der Quest.
+
+## Rennspiele: DiRT 3 und GRID 2
+
+Gewünscht war DiRT 3 (Steam 321040) und GRID 2 (44350) auf einer großen,
+leicht gebogenen Leinwand. Ausprobiert Dezember 2026, Apple Silicon, macOS 26:
+
+- **DiRT 3 Complete Edition** (Feral, Mac-Fassung 1.0.3 von 2014): das
+  Programm ist **nur i386** (`file …/MacOS/DiRT 3 Complete Edition` →
+  „Mach-O executable i386“), Start ergibt „bad CPU type in executable“.
+  32-Bit-Programme laufen seit macOS 10.15 nicht mehr, Rosetta 2 übersetzt nur
+  64 Bit. Damit ist es auf keinem aktuellen Mac spielbar; das Profil bleibt in
+  `spiele.json`, der Host blendet es aus (`Steam.runs64`).
+- **GRID 2:** Mac-Fassung ebenfalls von Feral (2014); Ergebnis der Prüfung
+  siehe Bericht/Commit — gleiche Prüfung (`lipo -archs` auf
+  `Grid 2.app/Contents/MacOS/Grid 2`), gleiche Regel: 32 Bit → ausgeblendet.
+- Der Weg selbst ist fertig und mit anderen Fenstern geprüft: Profil mit
+  `quelle: window`, `eingabe: rennen`, `leinwand` (3,6 m breit, 2,0 m Abstand,
+  Radius 2,6 m), Zylinder-Ebene in der Brille, Tasten per Pulsweite. Ein
+  Rennspiel mit 64-Bit-Mac-Fassung ist ein neuer Eintrag mit eigenem `prozess`
+  und `fenster`.
+- Kandidaten mit 64-Bit-Mac-Fassung (Feral, Metal): **DiRT Rally** (Steam
+  310560) und **GRID Autosport** (255220) — beide nicht in der Bibliothek des
+  Besitzers (Steam: „Keine Lizenzen“), also nicht ausprobiert. Windows-Spiele
+  bräuchten eine Übersetzungsschicht (CrossOver/Whisky) — nicht versucht.
+
+## Grenzen
+
+- Tastatur statt Gamepad: Lenken und Gas sind gepulst; das Spiel glättet
+  Tastenlenkung selbst, fein dosieren geht trotzdem schlechter als mit einem Stick.
+- Kein Ton in der Brille (kommt aus dem Mac), keine Haptik.
+- Der Mac muss angemeldet und nicht gesperrt sein (Fenster aufnehmen, Tasten).
+- Ein Host je Mac: läuft der Dienst, belegt er UDP 47800.
+- Die Tafel steht im LOCAL-Raum: wer nach dem Start der App aufsteht oder sich
+  setzt, richtet mit dem Meta-Knopf neu aus.
+
+## Was wo liegt
+
+| Datei | Was |
+| --- | --- |
+| `native/mac-host/spiele.json` | die Profile und Belegungen |
+| `native/mac-host/dienst.sh` | App-Hülle, Signatur, launchd-Agent |
+| `native/mac-host/Sources/bgvr-host/Profiles.swift` | Profile lesen, installierte Steam-Spiele finden |
+| `native/mac-host/Sources/bgvr-host/GameRunner.swift` | starten (Steam/Skript), umschalten, beenden, „ist vorne?“ |
+| `native/mac-host/Sources/bgvr-host/InputMapper.swift` | Controller → Tasten (Pulsweite, Lenkrad, Neigung) |
+| `native/mac-host/Sources/bgvr-host/main.swift` | `--menue`: Quelle wechseln, MENU senden, SELECT annehmen |
+| `native/quest-client/src/main.cpp` | Tafel, Zeigen/Wählen, Menü-Knopf, Zylinder-Leinwand |
+| `native/quest-client/src/android_util.cpp` | `drawMenu` (Canvas → Pixel) |

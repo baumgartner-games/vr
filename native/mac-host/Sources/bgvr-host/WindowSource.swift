@@ -17,12 +17,20 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
   private var stream: SCStream?
   private var deliver: ((SourceFrame) -> Void)?
   private let queue = DispatchQueue(label: "window-capture", qos: .userInteractive)
+  /// Ganzer Bildschirm statt eines Fensters.
+  private let display: Bool
+  /// Fenster weiter suchen, bis es da ist (das Spiel startet erst noch) — so im Spiele-Menü.
+  var keepSearching = false
+  private var stopped = false
+  /// Status für die Quest: was gerade aufgenommen wird oder warum nichts.
+  private(set) var status = ""
 
-  init(match: String, fps: Int, maxWidth: Int) {
+  init(match: String, fps: Int, maxWidth: Int, display: Bool = false) {
     self.match = match.lowercased()
     self.fps = fps
     self.maxWidth = maxWidth
-    name = "Fenster „\(match)“ (ScreenCaptureKit)"
+    self.display = display
+    name = display ? "Bildschirm (ScreenCaptureKit)" : "Fenster „\(match)“ (ScreenCaptureKit)"
   }
 
   /// Alle Fenster auflisten (`--list-windows`).
@@ -36,44 +44,110 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
   func start(deliver: @escaping (SourceFrame) -> Void) throws {
     self.deliver = deliver
     Task {
-      do {
-        try await self.open()
-      } catch {
-        print("[fenster] ScreenCaptureKit: \(error.localizedDescription)")
-        print("[fenster] Freigabe prüfen: Systemeinstellungen → Datenschutz → Bildschirmaufnahme")
+      var quiet = false
+      while !self.stopped {
+        do {
+          if try await self.open(quiet: quiet) || !self.keepSearching { return }
+        } catch {
+          self.status = "Bildschirmaufnahme nicht erlaubt"
+          print("[fenster] ScreenCaptureKit: \(error.localizedDescription)")
+          print("[fenster] Freigabe prüfen: Systemeinstellungen → Datenschutz → Bildschirmaufnahme")
+          if !self.keepSearching { return }
+        }
+        quiet = true
+        try? await Task.sleep(nanoseconds: 1_000_000_000)
       }
     }
   }
 
+  func stop() {
+    stopped = true
+    deliver = nil
+    let old = stream
+    stream = nil
+    Task { try? await old?.stopCapture() }
+  }
+
   /// Fenster neu suchen (das Spiel wurde neu gestartet, das alte Fenster gibt es nicht mehr).
   func reopen() {
+    guard !stopped else { return }
     Task {
       if let old = self.stream {
         self.stream = nil
         try? await old.stopCapture()
       }
-      try? await self.open(quiet: true)
+      _ = try? await self.open(quiet: true)
     }
   }
 
-  private func open(quiet: Bool = false) async throws {
+  @discardableResult
+  private func open(quiet: Bool = false) async throws -> Bool {
     let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+    if display {
+      guard let screen = content.displays.first else { return false }
+      return try await capture(filter: SCContentFilter(display: screen, excludingWindows: []),
+        width: Double(screen.width), height: Double(screen.height), label: "Bildschirm")
+    }
     let candidates = content.windows.filter { w in
       w.frame.width > 100
         && ((w.title ?? "").lowercased().contains(match)
           || (w.owningApplication?.applicationName ?? "").lowercased().contains(match))
     }
-    guard let window = candidates.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height }) else {
-      if quiet { return }
+    guard let window = WindowSource.best(candidates) else {
+      status = "wartet auf das Fenster"
+      if quiet { return false }
       print("[fenster] kein Fenster passt zu „\(match)“. Vorhanden:")
       try await WindowSource.list()
-      return
+      return false
     }
-    let filter = SCContentFilter(desktopIndependentWindow: window)
+    current = (window.windowID, window.frame.size)
+    return try await capture(filter: SCContentFilter(desktopIndependentWindow: window),
+      width: window.frame.width, height: window.frame.height,
+      label: "\(window.owningApplication?.applicationName ?? "?") — \(window.title ?? "")")
+  }
+
+  private static func best(_ list: [SCWindow]) -> SCWindow? {
+    list.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height })
+  }
+
+  /// Das aufgenommene Fenster und seine Größe — wechselt das Spiel sein Fenster (Startfenster →
+  /// Spiel, andere Auflösung), wird neu aufgenommen.
+  private var current: (CGWindowID, CGSize)?
+  private var watching = false
+
+  private func watch() {
+    guard keepSearching, !display, !watching else { return }
+    watching = true
+    Task {
+      while !self.stopped {
+        try? await Task.sleep(nanoseconds: 2_000_000_000)
+        guard !self.stopped, let content = try? await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: true)
+        else { continue }
+        let candidates = content.windows.filter { w in
+          w.frame.width > 100
+            && ((w.title ?? "").lowercased().contains(self.match)
+              || (w.owningApplication?.applicationName ?? "").lowercased().contains(self.match))
+        }
+        let best = WindowSource.best(candidates)
+        let changed = best.map { b in self.current.map { $0.0 != b.windowID || $0.1 != b.frame.size } ?? true } ?? false
+        if changed || (self.stream == nil && best != nil) {
+          print("[fenster] Fenster hat sich geändert — nehme neu auf")
+          if let old = self.stream {
+            self.stream = nil
+            try? await old.stopCapture()
+          }
+          _ = try? await self.open(quiet: true)
+        }
+      }
+    }
+  }
+
+  private func capture(filter: SCContentFilter, width: Double, height: Double, label: String) async throws -> Bool {
+    guard !stopped else { return false }
     let config = SCStreamConfiguration()
     let scale = Double(filter.pointPixelScale)
-    var w = Int(window.frame.width * scale)
-    var h = Int(window.frame.height * scale)
+    var w = Int(width * scale)
+    var h = Int(height * scale)
     if w > maxWidth {
       h = h * maxWidth / w
       w = maxWidth
@@ -90,8 +164,15 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
     let stream = SCStream(filter: filter, configuration: config, delegate: self)
     try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: queue)
     try await stream.startCapture()
+    if stopped {
+      try? await stream.stopCapture()
+      return false
+    }
     self.stream = stream
-    print("[fenster] nehme auf: \(window.owningApplication?.applicationName ?? "?") — \(window.title ?? "") als \(w)×\(h) @ \(fps)")
+    status = ""
+    watch()
+    print("[fenster] nehme auf: \(label) als \(w)×\(h) @ \(fps)")
+    return true
   }
 
   func render(_ pose: PoseIn) {}
@@ -109,5 +190,6 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
 
   func stream(_ stream: SCStream, didStopWithError error: Error) {
     print("[fenster] Aufnahme beendet: \(error.localizedDescription)")
+    if self.stream === stream { self.stream = nil }
   }
 }

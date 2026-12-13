@@ -414,13 +414,15 @@ Wie zu lesen:
 
 ### Was fehlt
 
-- **Eingaben fürs Fenster:** Controller → Tastatur/Maus/Gamepad im Mac-Spiel
-  (`CGEvent` oder virtuelles HID) ist nicht gebaut; Posen und Knöpfe kommen
-  schon beim Host an (`PoseIn.hands`). Für Garry's Mod gibt es den Weg mit
+- **Eingaben fürs Fenster:** gebaut als Tasten per `CGEvent` mit Belegung je
+  Spiel, siehe [Spiele-Menü](spielemenue.md); ein virtuelles Gamepad geht unter
+  macOS ohne Apples Entitlement nicht. Maus fehlt noch. Für Garry's Mod gibt es den Weg mit
   echtem VR: Bildquelle `--source=gmod`, das Spiel rendert beide Augen selbst
   und bekommt die Posen samt Knöpfen ([Garry's Mod in der Quest](gmod-vr.md)).
 - Kein Ton, keine Haptik.
 - Mehrere Macs: Die App nimmt den ersten, der antwortet (keine Auswahl).
+- Spiele starten und wechseln aus der Brille: [Spiele-Menü](spielemenue.md)
+  (`bgvr-host --menue`, als Dienst über `native/mac-host/dienst.sh`).
 - HEVC (`--hevc`) ist eingebaut, auf der Quest aber nicht gemessen.
 - Ortsbewegung reprojiziert der Compositor ohne Tiefenbild nicht
   (`XR_KHR_composition_layer_depth`; der Mac müsste Tiefe mitschicken).

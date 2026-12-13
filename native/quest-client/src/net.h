@@ -39,6 +39,14 @@ class Net {
   void sendPose(wire::PosePacket& p);
   void sendStats(const std::string& text);
   void requestKey();
+  /// Spiel wählen (leer = zurück ins Menü).
+  void sendSelect(const std::string& id);
+  /// Neuester Menü-Text vom Mac und eine Nummer, die mit jedem neuen steigt (0 = nie bekommen).
+  int menu(std::string& text) {
+    std::lock_guard<std::mutex> l(menuMutex_);
+    text = menu_;
+    return menuVersion_;
+  }
   bool connected() const { return hasHost_; }
   HostInfo host() {
     std::lock_guard<std::mutex> l(hostMutex_);
@@ -60,6 +68,9 @@ class Net {
   void complete(FrameIn& f);
 
   std::function<void(FrameIn&)> onFrame_;
+  std::mutex menuMutex_;
+  std::string menu_;
+  int menuVersion_ = 0;
   int fd_ = -1;
   std::thread thread_;
   std::atomic<bool> stop_{false};

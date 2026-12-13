@@ -22,6 +22,13 @@ final class VideoEncoder {
 
   init(options: Options) { self.options = options }
 
+  /// Sitzung freigeben (zurück im Menü, nichts zu kodieren).
+  func reset() {
+    if let session { VTCompressionSessionInvalidate(session) }
+    session = nil
+    size = (0, 0)
+  }
+
   func requestKey() {
     lock.lock()
     forceKey = true

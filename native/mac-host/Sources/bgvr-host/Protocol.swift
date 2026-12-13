@@ -10,7 +10,11 @@ enum Wire {
 
   enum Kind: UInt8 {
     case discover = 1, announce = 2, pose = 3, video = 4, keyRequest = 5, ping = 6, pong = 7,
-      stats = 8
+      stats = 8,
+      /// Mac → Quest: das Spiele-Menü und was gerade läuft (Text, Zeilen mit Tabs, siehe MenuState).
+      menu = 9,
+      /// Quest → Mac: ein Spiel wählen (Text: Kennung; leer = zurück ins Menü).
+      select = 10
   }
 
   /// Bildkopf in jedem Videopaket (Bytes). Danach kommen die Nutzdaten.

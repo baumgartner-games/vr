@@ -1,0 +1,151 @@
+// Spiele starten und beenden (docs/agents/spielemenue.md): über Steam (`steam_osx -applaunch`,
+// sonst fehlt den Spielen die App-ID) oder über ein Skript im Repository; beendet wird über den
+// Prozess aus dem Profil.
+import AppKit
+import Foundation
+
+final class GameRunner {
+  let profiles: Profiles
+  private let queue = DispatchQueue(label: "spiele")
+  /// Spielprozess vorne? (für die Eingaben; alle 250 ms aufgefrischt, liest sich billig)
+  private(set) var gameFront = false
+  private var gamePid: pid_t = 0
+
+  init(profiles: Profiles) {
+    self.profiles = profiles
+  }
+
+  /// Prozesse, deren **Programmpfad** `pattern` enthält. Nicht die ganze Kommandozeile (`pgrep -f`):
+  /// die träfe auch jede Shell, in deren Befehl der Pfad vorkommt — und `pkill` beendete sie mit.
+  static func pids(_ pattern: String) -> [pid_t] {
+    let out = run("/bin/ps", ["-axo", "pid=,comm="]).out
+    let me = getpid()
+    return out.split(separator: "\n").compactMap { line in
+      let t = line.trimmingCharacters(in: .whitespaces)
+      guard let space = t.firstIndex(of: " "), let pid = pid_t(t[..<space]), pid != me else { return nil }
+      return t[space...].contains(pattern) ? pid : nil
+    }
+  }
+
+  static func running(_ pattern: String) -> Bool { !pids(pattern).isEmpty }
+
+  @discardableResult
+  static func run(_ tool: String, _ args: [String], wait: Bool = true, cwd: URL? = nil) -> (status: Int32, out: String) {
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: tool)
+    p.arguments = args
+    if let cwd { p.currentDirectoryURL = cwd }
+    let pipe = Pipe()
+    p.standardOutput = wait ? pipe : FileHandle.nullDevice
+    p.standardError = wait ? pipe : FileHandle.nullDevice
+    do { try p.run() } catch { return (-1, "\(error)") }
+    guard wait else { return (0, "") }
+    let data = pipe.fileHandleForReading.readDataToEndOfFile()
+    p.waitUntilExit()
+    return (p.terminationStatus, String(decoding: data, as: UTF8.self))
+  }
+
+  /// Startet `next`; ein anderes laufendes Spiel wird vorher beendet. `done` kommt, wenn der
+  /// Start abgeschickt ist (das Fenster kommt später).
+  func start(_ next: GameProfile, previous: GameProfile?, done: @escaping (String?) -> Void) {
+    queue.async {
+      // Gleiches Spiel, anderer Inhalt (Garry's Mod: andere Karte) → umschalten statt neu starten.
+      if let prev = previous, let proc = prev.prozess, proc == next.prozess, let sw = next.umschalten,
+        GameRunner.running(proc)
+      {
+        GameRunner.sendUdp(sw.text, port: sw.udp)
+        print("[spiele] \(next.titel): umgeschaltet (\(sw.text))")
+        done(nil)
+        return
+      }
+      if let prev = previous, prev.id != next.id { self.stopSync(prev) }
+      if let proc = next.prozess, GameRunner.running(proc) {
+        print("[spiele] \(next.titel) läuft schon")
+        self.focusSoon(next)
+        done(nil)
+        return
+      }
+      if let script = next.skript, let first = script.first {
+        let path = self.profiles.repoRoot.appendingPathComponent(first).path
+        print("[spiele] \(next.titel): \(first) \(script.dropFirst().joined(separator: " "))")
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/bash")
+        p.arguments = [path] + script.dropFirst()
+        p.currentDirectoryURL = self.profiles.repoRoot
+        p.standardOutput = FileHandle.standardOutput
+        p.standardError = FileHandle.standardError
+        try? p.run()
+        self.launcher = p
+      } else if let id = next.steam {
+        print("[spiele] \(next.titel): steam -applaunch \(id) \((next.argumente ?? []).joined(separator: " "))")
+        GameRunner.run(Steam.client, ["-applaunch", String(id)] + (next.argumente ?? []), wait: false)
+      }
+      self.focusSoon(next)
+      done(nil)
+    }
+  }
+
+  func stop(_ p: GameProfile) {
+    queue.async { self.stopSync(p) }
+  }
+
+  /// Das Startskript (wartet, bis das Spiel geladen ist) — beim Zurück mit beenden.
+  private var launcher: Process?
+
+  private func stopSync(_ p: GameProfile) {
+    if let l = launcher, l.isRunning { l.terminate() }
+    launcher = nil
+    guard let proc = p.prozess, GameRunner.running(proc) else { return }
+    print("[spiele] beende \(p.titel)")
+    for pid in GameRunner.pids(proc) { kill(pid, SIGTERM) }
+    for _ in 0..<40 {
+      if !GameRunner.running(proc) { return }
+      Thread.sleep(forTimeInterval: 0.25)
+    }
+    for pid in GameRunner.pids(proc) { kill(pid, SIGKILL) }
+    Thread.sleep(forTimeInterval: 0.5)
+  }
+
+  static func sendUdp(_ text: String, port: UInt16) {
+    guard let sock = try? UdpSocket(port: 0) else { return }
+    var addr = sockaddr_in()
+    addr.sin_family = sa_family_t(AF_INET)
+    addr.sin_port = port.bigEndian
+    addr.sin_addr.s_addr = inet_addr("127.0.0.1")
+    sock.send(Data(text.utf8), to: addr)
+    sock.close()
+  }
+
+  // MARK: - Vorne?
+
+  private func app(for p: GameProfile) -> NSRunningApplication? {
+    NSWorkspace.shared.runningApplications.first { a in
+      if let proc = p.prozess, let path = a.executableURL?.path, path.contains(proc) { return true }
+      if let w = p.fenster?.lowercased(), let name = a.localizedName?.lowercased(), name.contains(w) { return true }
+      return false
+    }
+  }
+
+  /// Nach dem Start einige Male versuchen, das Spiel nach vorne zu holen (Tasten gehen nur dorthin).
+  private func focusSoon(_ p: GameProfile) {
+    for delay in [3.0, 8.0, 15.0, 25.0, 40.0] {
+      DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+        guard let self, let a = self.app(for: p), !a.isActive else { return }
+        a.activate(options: [])
+      }
+    }
+  }
+
+  /// Alle 250 ms vom Host: Ist das aktive Spiel vorne?
+  func refreshFront(_ p: GameProfile?) {
+    guard let p else {
+      gameFront = false
+      return
+    }
+    let front = NSWorkspace.shared.frontmostApplication
+    if gamePid == 0 || front?.processIdentifier != gamePid {
+      gamePid = app(for: p)?.processIdentifier ?? 0
+    }
+    gameFront = gamePid != 0 && front?.processIdentifier == gamePid
+  }
+}

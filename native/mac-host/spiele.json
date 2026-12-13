@@ -1,0 +1,98 @@
+{
+  "eingaben": {
+    "rennen": {
+      "beschreibung": "Rennspiel mit Tastatur-Steuerung: Gas rechts, Bremse links, Lenken mit Stick, Lenkrad (beide Griffe) oder Neigung (rechter Griff); analoge Werte als Pulsweite",
+      "lenken": { "minus": "links", "plus": "rechts" },
+      "vollerEinschlag": 90,
+      "achsen": [
+        { "von": "rechts.abzug", "plus": "hoch" },
+        { "von": "links.abzug", "plus": "runter" },
+        { "von": "links.stick.y", "plus": "hoch", "minus": "runter", "puls": false }
+      ],
+      "knoepfe": {
+        "rechts.a": "enter",
+        "rechts.b": "esc",
+        "links.x": "c",
+        "links.y": "space",
+        "rechts.stickdruck": "r",
+        "links.menue": "esc"
+      }
+    },
+    "keine": {}
+  },
+  "spiele": [
+    {
+      "id": "gmod-dust2",
+      "titel": "Garry's Mod: de_dust2",
+      "hinweis": "Stick links laufen, Abzug rechts schießen, A springen",
+      "steam": 4000,
+      "zusatz": [240],
+      "skript": ["native/gmod-vr/spiel-starten.sh", "de_dust2"],
+      "quelle": "gmod",
+      "fenster": "Garry",
+      "prozess": "GarrysMod_Signed.app/Contents/MacOS/gmod",
+      "umschalten": { "udp": 47801, "text": "CMD map de_dust2" }
+    },
+    {
+      "id": "gmod-hl2-bahnhof",
+      "titel": "Garry's Mod: Half-Life 2 Bahnhof",
+      "hinweis": "Stick links laufen, X benutzen, Y Taschenlampe",
+      "steam": 4000,
+      "zusatz": [220],
+      "skript": ["native/gmod-vr/spiel-starten.sh", "d1_trainstation_02"],
+      "quelle": "gmod",
+      "fenster": "Garry",
+      "prozess": "GarrysMod_Signed.app/Contents/MacOS/gmod",
+      "umschalten": { "udp": 47801, "text": "CMD map d1_trainstation_02" }
+    },
+    {
+      "id": "gmod-construct",
+      "titel": "Garry's Mod: gm_construct",
+      "hinweis": "Sandbox, Griff rechts hebt auf",
+      "steam": 4000,
+      "skript": ["native/gmod-vr/spiel-starten.sh", "gm_construct"],
+      "quelle": "gmod",
+      "fenster": "Garry",
+      "prozess": "GarrysMod_Signed.app/Contents/MacOS/gmod",
+      "umschalten": { "udp": 47801, "text": "CMD map gm_construct" }
+    },
+    {
+      "id": "dirt3",
+      "titel": "DiRT 3",
+      "hinweis": "Abzug rechts Gas, links Bremse, beide Griffe = Lenkrad",
+      "steam": 321040,
+      "quelle": "window",
+      "fenster": "DiRT 3",
+      "prozess": "DiRT 3 Complete Edition.app/Contents/MacOS",
+      "eingabe": "rennen",
+      "fps": 60,
+      "leinwand": { "breite": 3.6, "abstand": 2.0, "radius": 2.6, "hoehe": -0.1 }
+    },
+    {
+      "id": "grid2",
+      "titel": "GRID 2",
+      "hinweis": "Abzug rechts Gas, links Bremse, beide Griffe = Lenkrad",
+      "steam": 44350,
+      "quelle": "window",
+      "fenster": "GRID 2",
+      "prozess": "Grid 2.app/Contents/MacOS",
+      "eingabe": "rennen",
+      "fps": 60,
+      "leinwand": { "breite": 3.6, "abstand": 2.0, "radius": 2.6, "hoehe": -0.1 }
+    },
+    {
+      "id": "mac-bildschirm",
+      "titel": "Mac-Bildschirm",
+      "hinweis": "der ganze Bildschirm als Leinwand, ohne Eingaben",
+      "quelle": "display",
+      "fps": 60,
+      "leinwand": { "breite": 3.2, "abstand": 2.2, "radius": 0, "hoehe": 0 }
+    },
+    {
+      "id": "pruefraum",
+      "titel": "Prüfraum (Verbindungstest)",
+      "hinweis": "Schachbrett und Kugeln, vom Mac gerendert",
+      "quelle": "test"
+    }
+  ]
+}
