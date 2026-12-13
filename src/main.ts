@@ -1,4 +1,5 @@
 import './style.css';
+import './core/threeFixes';
 import { detectFlatRole, detectXRSupport } from './core/device';
 import { emulateQuest, emulationRequested } from './core/xrEmulator';
 import { normalizeRoomCode } from './net/room';

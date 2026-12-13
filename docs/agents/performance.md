@@ -77,6 +77,7 @@ Vorgehen für das nächste Mal. Die Einzelheiten je Runde stehen in
 | Portalsichten nur im Ausschnitt | `portal/portalView.ts`, `PortalRenderer.measure/prepareView` (siehe unten) | Haunting mit zwei Portalen 1 258 → 356, beide im Blick 1 460 → 570 (ohne Portal 232) |
 | Handschuh-Nähte ein Netz | `core/gloveMesh.buildSeams` (drei Röhren, `mergeGeometries`) | 3 → 1 je Hand und Auge, in jeder Welt; Haunting 232 → 224 |
 | Schilder der Zentrale auf einer Leinwand | `haunting/signAtlas.ts` (ein Feld je Schild, nur das geänderte Feld wird neu gemalt) | 11 → 1 je Auge; Zentrale in der Brille 122 → 104 (mit den Nähten) |
+| Durchsichtig + doppelseitig in einem Durchgang | `core/threeFixes.ts` (`forceSinglePass` ab Werk an, `twoPass` für Ausnahmen) | −4 Aufrufe in Haunting, keine Programmsuche je Bild mehr dafür |
 
 **Rechnung je Bild (CPU)**
 
@@ -91,6 +92,7 @@ Vorgehen für das nächste Mal. Die Einzelheiten je Runde stehen in
 | Physik nicht dauernd fragen | `aimTargetOf` (feste Körper alle 30 Bilder) | |
 | Sekundendurchlauf nur für Neues | `graphicsScene.applySceneQuality` (Netz + Stufe + Material gemerkt) | Ruckler je Sekunde weg |
 | Spiegel nur, wenn einer zu sehen ist | `Mirror.collectMirrors` | |
+| `BatchedMesh` sucht sein Programm nicht mehr je Aufruf | `core/threeFixes.ts` (three r185 fragt `colorTexture`, das Feld heißt `_colorsTexture`) | Haunting `render()` 4,3 → 3,8 ms JavaScript; 18 Programmsuchen je Bild weg |
 
 **Grafikkarte**: weniger Lichter (Deckenlampen nur nahe der Zentrale, kein
 Glimmlicht an Lampen, Lampe auf dem Tisch aus), 120 Hz, Auflösungsregler
@@ -205,5 +207,6 @@ Speicher und Auflösungswechsel, ist aber ein großer Umbau).
   (`unionSkeleton`), die Knochennummern umrechnen und die Ecken jedes Teils um
   seinen Versatz in den gemeinsamen Raum bringen. Ohne den Versatz fallen die
   Arme ab.
+- **three r185 prüft bei `BatchedMesh` ein Feld, das es nicht gibt** (`object.colorTexture`): Jedes Bündel galt in jedem Aufruf als geändert und lief durch `getProgram`. Gefunden mit einem Zähler in `setProgram` (Grund je `needsProgramChange`). Behoben in `core/threeFixes.ts`; beim nächsten three-Update prüfen, ob es dort behoben ist, und dann die Zeile entfernen.
 - **Prettier auf Markdown** formatiert ganze Kapitel um (`spielelemente.md`,
   README) — nur `src/` formatieren, Doku von Hand.
