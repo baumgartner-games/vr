@@ -1,3 +1,4 @@
+import type { Finish } from '../shared/recolor';
 import { SHELF_WALL, SHELF_WALL_HALF, SHELF_WINDOW_PIECES } from '../grid/shelfWalls';
 import type { StationKind } from '../test/zones/kitchenCarry';
 import type { KitchenItem } from '../test/zones/kitchenRecipes';
@@ -6,6 +7,7 @@ import { NATURE_COLOR_ELEMENTS, NATURE_ELEMENTS, NATURE_FOLDER } from './natureC
 import { SPACE_ELEMENTS, SPACE_FOLDER } from './spaceCatalog';
 import { CITY_ELEMENTS, CITY_FOLDER } from './cityCatalog';
 import { FURNITURE_BITS_ELEMENTS, FURNITURE_BITS_FOLDER } from './furnitureCatalog';
+import { HOME_CATALOGUE, HOME_ELEMENTS } from './homeCatalog';
 import { TAVERN_ELEMENTS, TAVERN_FOLDER } from './tavernCatalog';
 import {
   HALLOWEEN_ELEMENTS,
@@ -152,6 +154,23 @@ export interface ElementPart {
    * Bild wird die Tapete.
    */
   readonly wallpaper?: string;
+  /**
+   * **In dieser Farbe** (`shared/recolor.tintModel`) — das Modell bleibt, sein
+   * Material wird ersetzt; die Helligkeit des Atlas bleibt als Schattierung
+   * (`contrast`, ab Werk 0,35). Für _Unser Haus_: weiße Landhausfronten aus
+   * dem Wandschrank, Eiche aus dem grauen Würfel, eine schwarze Haube.
+   */
+  readonly tint?: number;
+  /** Wie die gefärbte Fläche glänzt (`recolor.Finish`), ab Werk seidenmatt. */
+  readonly finish?: Finish;
+  /** Wie viel der alten Helligkeit bleibt — 0 glatt. */
+  readonly contrast?: number;
+  /**
+   * **Ein Hauch Eigenleuchten** (0–1) in der eigenen Farbe — für Möbel, die
+   * drinnen stehen, wo kein Sonnenlicht hinkommt: Ein weißer Schrank sähe im
+   * Himmelslicht allein blaugrau aus. Kostet keine Lampe.
+   */
+  readonly glow?: number;
   /**
    * **Nur dieses Stück aus der Datei** — der Name eines Knotens, etwa
    * `'Witch_Hat'` aus der Hexe. Für das, was eine Figur trägt und das Regal
@@ -1010,9 +1029,7 @@ export const ELEMENTS: readonly GameElement[] = [
   piece('supply-box', 'Vorratsbox', null, [{ model: bits('crate') }]),
   // **Der Pizzaofen** — zum Ansehen, ohne Zweck.
   piece('pizza-oven', 'Pizzaofen', null, [{ model: bits('pizza_oven') }]),
-  // **Der Kühlschrank** — zum Ansehen, ohne Zweck. Steht in „Unser Haus“
-  // (`zuhause/zuhausePlan.ts`) für den Hochschrank der Küche; einen
-  // Hochschrank mit Backofen hat das Regal nicht.
+  // **Der Kühlschrank** — zum Ansehen, ohne Zweck.
   piece('fridge', 'Kühlschrank', null, [{ model: bits('fridge_A') }]),
   // Der runde Tisch mit roter Decke: 1,5 m, auf 2 × 2 Kacheln.
   {
@@ -1035,6 +1052,9 @@ export const ELEMENTS: readonly GameElement[] = [
   // **Die Möbel** — _Furniture Bits_: Tische als Ablage, Kleinkram, Teppiche
   // (`furnitureCatalog.ts`).
   ...FURNITURE_BITS_ELEMENTS,
+  // **Küche und Bad wie zu Hause** — zusammengesetzt und umgefärbt, für
+  // _Unser Haus_ (`homeCatalog.ts`).
+  ...HOME_ELEMENTS,
   // **Taverne, Halloween, Weihnachten** — _Dungeon_, _Halloween Bits_,
   // _Holiday Bits_ (`tavernCatalog.ts`, `halloweenCatalog.ts`,
   // `holidayCatalog.ts`).
@@ -1369,6 +1389,14 @@ export const FURNITURE_FOLDERS: readonly FurnitureFolder[] = [
   // Modelregal"_ (`furnitureCatalog.ts`). Gleich nach dem Haus: Erst die
   // Wände, dann was hineinkommt.
   FURNITURE_BITS_FOLDER,
+  // **Küche & Bad** — Landhausküche, Wanne, Dusche, WC (`homeCatalog.ts`),
+  // gebaut für _Unser Haus_.
+  {
+    id: 'home',
+    label: 'Küche & Bad',
+    elements: HOME_CATALOGUE,
+    cover: { element: 'home-kitchen-island' },
+  },
   {
     id: 'restaurant',
     label: 'Restaurant',

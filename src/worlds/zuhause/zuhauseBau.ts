@@ -60,7 +60,16 @@ export interface Opening {
   readonly a: number;
   readonly b: number;
   readonly kind: 'door' | 'window' | 'narrow';
+  /** Ein Fenster: Brüstungshöhe über dem Boden der Etage (0 = bodentief). */
+  readonly sill?: number;
+  /** Eine Tür: an welchem Ende das Türblatt hängt … */
+  readonly hinge?: 'a' | 'b';
+  /** … und wohin es aufsteht — Richtung der Normalen (z bei `alongX`, sonst x). */
+  readonly into?: 1 | -1;
 }
+
+/** Wie hoch ein Fenster oben aufhört, über dem Boden der Etage. */
+export const WINDOW_HEAD = 2.3;
 
 /**
  * **Ein gerader Wandzug** — `alongX`: auf der Linie `z = at` von `from` nach
@@ -86,6 +95,148 @@ const SOUTH = D + PARTY_T / 2;
 const WEST = -OUTER_T / 2;
 const EAST = W + OUTER_T / 2;
 const SPAN_X = { from: -OUTER_T, to: W + OUTER_T };
+
+// --- Das Dach ------------------------------------------------------------------
+
+/**
+ * **Das Satteldach mit Kniestock und Gaube** — wie auf dem Foto von der
+ * Straße: schwarze Pfannen, die Traufe einen Meter über dem Boden des
+ * Obergeschosses, darum Dachschrägen in den Zimmern an Garten und Straße.
+ * Zur Straße über dem Bad eine Gaube mit flachem Dach, vorn Klinker bis unter
+ * ihr Dach, die Wange in Stehfalzblech.
+ *
+ * `roofTop(x)` ist die Oberkante der Dachhaut über einer Stelle (Hausmeter);
+ * auf der Außenkante der Wand liegt sie bei `EAVE_Y`. Die Haut ist
+ * `ROOF_THICK` dick (senkrecht), darunter die weiße Bekleidung der Schräge
+ * (`ROOF_LINING`).
+ */
+/** Wie hoch die Dachhaut auf der Außenkante der Wand aufliegt, über dem Boden oben. */
+export const KNEE = 1.0;
+export const EAVE_Y = STOREY + KNEE;
+/** Die Neigung: Höhe je Meter — gut 42°. */
+export const PITCH = 0.9;
+/** Die Dachhaut, senkrecht gemessen, und die Bekleidung darunter. */
+export const ROOF_THICK = 0.3;
+export const ROOF_LINING = 0.05;
+/** Der First, mitten über dem Haus. */
+export const RIDGE_X = INNER_W / 2;
+export const RIDGE_Y = EAVE_Y + PITCH * (INNER_W / 2 + OUTER_T);
+/** Die Gaube: von dieser Linie (Nordseite der Flurwand oben) bis zur Trennwand. */
+export const DORMER_Z = 2.98;
+/** Oberkante ihrer Wände, darauf das flache Dach. */
+export const DORMER_TOP = 2 * STOREY + 0.25;
+/** Die Decke oben, wo sie flach ist. */
+export const CEILING_Y = 2 * STOREY - SLAB;
+
+/** Oberkante der Dachhaut über `x` (Hausmeter) — über die Wand hinaus weiter fallend. */
+export function roofTop(x: number): number {
+  const fromFacade = Math.min(x + OUTER_T, INNER_W + OUTER_T - x);
+  return EAVE_Y + PITCH * fromFacade;
+}
+
+/** Ob eine Stelle unter der Gaube liegt — die Straßenseite über dem Bad. */
+export function inDormer(x: number, z: number): boolean {
+  return z >= DORMER_Z - 1e-6 && x > RIDGE_X;
+}
+
+/** **Bis wohin eine Wand oben reichen darf** — unter der Dachhaut, in der Gaube bis an ihr Dach. */
+export function roofLimit(x: number, z: number): number {
+  const top = roofTop(x);
+  return inDormer(x, z) ? Math.max(top, DORMER_TOP) : top;
+}
+
+/** Wo die Schräge auf die flache Decke trifft, im Westen (im Osten gespiegelt). */
+export const FLAT_X0 = (CEILING_Y + ROOF_THICK + ROOF_LINING - EAVE_Y) / PITCH - OUTER_T;
+
+/** **Die flache Decke oben** — zwischen den Schrägen, über dem Bad bis an die Gaube. */
+export const TOP_CEILING: readonly Rect[] = [
+  { x0: FLAT_X0, z0: 0, x1: INNER_W - FLAT_X0, z1: INNER_D },
+  { x0: INNER_W - FLAT_X0, z0: DORMER_Z, x1: INNER_W, z1: INNER_D },
+];
+
+/** Die Dachfenster im Plan (DF) im Westen, z von–bis: Kind II eines, Eltern zwei. */
+export const ROOF_WINDOWS: ReadonlyArray<readonly [number, number]> = [
+  [1.3, 2.05],
+  [3.75, 4.5],
+  [5.45, 6.2],
+];
+
+// --- Bad ----------------------------------------------------------------------
+
+/**
+ * **Die Fliesen im Bad** — anthrazit, halbhoch (1 m) an den Wänden, in der
+ * Dusche hinter der Vorwand raumhoch. Dünne Platten vor der Wand, in
+ * Hausmetern, Höhe in Weltmetern.
+ */
+export const BATH_TILES: readonly HouseBox[] = (() => {
+  const y0 = STOREY;
+  const half = y0 + 1;
+  const full = y0 + 2.6;
+  const T = 0.012;
+  return [
+    // Nordwand (Flurwand), Westwand mit der Tür, Ostwand (Gaube).
+    { x0: 6.67, x1: W, z0: 3.08, z1: 3.08 + T, y0, y1: half },
+    { x0: 6.67, x1: 6.67 + T, z0: 3.08, z1: 3.54, y0, y1: half },
+    { x0: 6.67, x1: 6.67 + T, z0: 4.41, z1: 5.82, y0, y1: half },
+    { x0: W - 0.012 - T, x1: W - 0.012, z0: 3.08, z1: D, y0, y1: half },
+    // Die Dusche hinter der Vorwand: Westwand, Südwand, Wand der WC-Nische.
+    { x0: 6.67, x1: 6.67 + T, z0: 5.82, z1: D, y0, y1: full },
+    { x0: 6.67, x1: 8.575, z0: D - T, z1: D, y0, y1: full },
+    { x0: 8.575 - T, x1: 8.575, z0: 5.82, z1: D, y0, y1: full },
+    // WC-Nische: Südwand und Nischenwand halbhoch.
+    { x0: 8.725, x1: W, z0: D - T, z1: D, y0, y1: half },
+    { x0: 8.725, x1: 8.725 + T, z0: 5.82, z1: D, y0, y1: half },
+    // Die Vorwand: vorn halbhoch unter dem Spiegel, hinten raumhoch, und ihre Stirn.
+    { x0: 7.54, x1: 9.2, z0: 5.65 - T, z1: 5.65, y0, y1: half },
+    { x0: 7.54, x1: 8.575, z0: 5.82, z1: 5.82 + T, y0, y1: y0 + 2 },
+    { x0: 7.54 - T, x1: 7.54, z0: 5.65, z1: 5.82, y0, y1: y0 + 2 },
+  ];
+})();
+
+// --- Türen --------------------------------------------------------------------
+
+/** Ein Türblatt, offen: wo es hängt, wie breit es ist, wohin es zeigt (Hausmeter). */
+export interface DoorLeaf {
+  readonly level: number;
+  /** Der Drehpunkt (Hausmeter). */
+  readonly x: number;
+  readonly z: number;
+  /** Wohin das offene Blatt vom Drehpunkt aus zeigt (Einheitsvektor). */
+  readonly dx: number;
+  readonly dz: number;
+  readonly width: number;
+  /** Von der Angel zur Mitte der Öffnung, längs der Wand (Einheitsvektor). */
+  readonly ox: number;
+  readonly oz: number;
+  /** Die Haustür ist anthrazit, die Zimmertüren weiß. */
+  readonly front: boolean;
+}
+
+/** **Die Türblätter**, alle aufgestellt (90°) in den Raum, in den sie aufgehen. */
+export function doorLeaves(runs: readonly WallRun[] = WALL_RUNS): DoorLeaf[] {
+  const out: DoorLeaf[] = [];
+  for (const run of runs) {
+    for (const open of run.openings ?? []) {
+      if (open.kind !== 'door') continue;
+      const along = open.hinge === 'b' ? open.b : open.a;
+      const into = open.into ?? 1;
+      // Das Blatt steht auf der Seite der Wand, in die es aufgeht.
+      const face = run.at + (into * run.t) / 2;
+      out.push({
+        level: run.level,
+        x: run.alongX ? along : face,
+        z: run.alongX ? face : along,
+        dx: run.alongX ? 0 : into,
+        dz: run.alongX ? into : 0,
+        width: open.b - open.a,
+        ox: run.alongX ? (open.hinge === 'b' ? -1 : 1) : 0,
+        oz: run.alongX ? 0 : open.hinge === 'b' ? -1 : 1,
+        front: run.side !== undefined,
+      });
+    }
+  }
+  return out;
+}
 
 /** Die vier Fassaden einer Etage — Nord und Süd laufen über die Ecken. */
 function facade(
@@ -118,9 +269,17 @@ function facade(
   ];
 }
 
-const door = (a: number, b: number): Opening => ({ a, b, kind: 'door' });
-const wide = (a: number, b: number): Opening => ({ a, b, kind: 'window' });
-const narrow = (a: number, b: number): Opening => ({ a, b, kind: 'narrow' });
+const door = (a: number, b: number, hinge: 'a' | 'b' = 'a', into: 1 | -1 = 1): Opening => ({
+  a,
+  b,
+  kind: 'door',
+  hinge,
+  into,
+});
+/** BRH0 im Plan: bodentief. */
+const wide = (a: number, b: number, sill = 0): Opening => ({ a, b, kind: 'window', sill });
+/** BRH87 im Plan: Brüstung 87 cm. */
+const narrow = (a: number, b: number, sill = 0.87): Opening => ({ a, b, kind: 'narrow', sill });
 
 /**
  * **Erdgeschoss**: Essen/Kochen/Wohnen als L im Westen, Abstellen/Arbeiten im
@@ -131,20 +290,36 @@ const GROUND: readonly WallRun[] = [
   ...facade(0, {
     N: [narrow(5.5, 6.59)],
     W: [wide(0.96, 3.05), wide(3.98, 6.05)],
-    E: [wide(0.2, 2.31), door(3.22, 4.28), narrow(5.21, 6.19)],
+    E: [wide(0.2, 2.31, 0.87), door(3.22, 4.28, 'b', -1), narrow(5.21, 6.19)],
   }),
   // Wohnen | Abstellen.
   { alongX: false, at: 6.81, t: 0.24, from: 0, to: 3.09, level: 0 },
   // Wohnen | Flur.
   { alongX: true, at: 3.0, t: 0.18, from: 4.08, to: 6.69, level: 0 },
   // Abstellen | Flur, leichte Wand mit Tür.
-  { alongX: true, at: 3.04, t: 0.1, from: 6.93, to: 8.56, level: 0, openings: [door(7.62, 8.5)] },
+  {
+    alongX: true,
+    at: 3.04,
+    t: 0.1,
+    from: 6.93,
+    to: 8.56,
+    level: 0,
+    openings: [door(7.62, 8.5, 'b', -1)],
+  },
   // Die Nische für den Hausanschluss (geschlossen).
   { alongX: false, at: 8.63, t: 0.14, from: 2.46, to: 3.09, level: 0 },
   { alongX: true, at: 2.515, t: 0.11, from: 8.7, to: W, level: 0 },
   { alongX: true, at: 3.04, t: 0.1, from: 8.7, to: W, level: 0 },
   // Wohnen | Flur und Treppe, mit der Tür ins Wohnen.
-  { alongX: false, at: 4.175, t: 0.19, from: 2.91, to: D, level: 0, openings: [door(3.33, 4.28)] },
+  {
+    alongX: false,
+    at: 4.175,
+    t: 0.19,
+    from: 2.91,
+    to: D,
+    level: 0,
+    openings: [door(3.33, 4.28, 'a', -1)],
+  },
   // Flur | Treppe, HWR, WC — die Treppe beginnt westlich davon, offen zum Flur.
   {
     alongX: true,
@@ -153,7 +328,7 @@ const GROUND: readonly WallRun[] = [
     from: 5.34,
     to: W,
     level: 0,
-    openings: [door(6.66, 7.46), door(9.26, 10.04)],
+    openings: [door(6.66, 7.46, 'b', 1), door(9.26, 10.04, 'b', 1)],
   },
   // Die Wand zwischen den Läufen (bis unter das Obergeschoss).
   { alongX: false, at: 5.42, t: 0.16, from: 4.54, to: 5.73, level: 0 },
@@ -168,10 +343,24 @@ const GROUND: readonly WallRun[] = [
  * Flur und Treppenloch mit Brüstung (BRH 1,00 m).
  */
 const UPPER: readonly WallRun[] = [
-  ...facade(1, {
-    N: [narrow(3.23, 4.23), narrow(5.97, 6.95)],
-    E: [narrow(3.83, 4.87), narrow(5.32, 6.29)],
-  }),
+  // Nord (Giebel) mit den bodentiefen Fenstern der Kinder, West unter der
+  // Schräge (Kniestock), Süd bis unter das Dach der Gaube.
+  ...facade(1, { N: [narrow(3.23, 4.23, 0), narrow(5.97, 6.95, 0)] })
+    .filter((run) => run.side !== 'E')
+    .map((run) => (run.side === 'S' ? { ...run, height: DORMER_TOP - STOREY } : run)),
+  // Ost: unter der Schräge über dem Kinderzimmer, dann die Gaube über dem Bad.
+  { alongX: false, at: EAST, t: OUTER_T, from: 0, to: DORMER_Z, level: 1, side: 'E' },
+  {
+    alongX: false,
+    at: EAST,
+    t: OUTER_T,
+    from: DORMER_Z,
+    to: D,
+    level: 1,
+    side: 'E',
+    height: DORMER_TOP - STOREY,
+    openings: [narrow(3.83, 4.87, 1), narrow(5.32, 6.29, 1)],
+  },
   // Kind II | Kind.
   { alongX: false, at: 5.35, t: 0.16, from: 0, to: 2.98, level: 1 },
   // Kinderzimmer | Flur, Eltern, Bad — mit den Türen der Kinder.
@@ -182,14 +371,30 @@ const UPPER: readonly WallRun[] = [
     from: 0,
     to: W,
     level: 1,
-    openings: [door(4.35, 5.23), door(5.57, 6.45)],
+    openings: [door(4.35, 5.23, 'a', -1), door(5.57, 6.45, 'b', -1)],
   },
   // Eltern | Flur und Treppenloch.
-  { alongX: false, at: 4.2, t: 0.12, from: 3.08, to: D, level: 1, openings: [door(3.27, 4.14)] },
+  {
+    alongX: false,
+    at: 4.2,
+    t: 0.12,
+    from: 3.08,
+    to: D,
+    level: 1,
+    openings: [door(3.27, 4.14, 'a', -1)],
+  },
   // Bad | Flur und Treppenloch.
-  { alongX: false, at: 6.61, t: 0.12, from: 3.08, to: D, level: 1, openings: [door(3.54, 4.41)] },
+  {
+    alongX: false,
+    at: 6.61,
+    t: 0.12,
+    from: 3.08,
+    to: D,
+    level: 1,
+    openings: [door(3.54, 4.41, 'b', 1)],
+  },
   // Im Bad: die Vorwand des Waschtischs und die Wand der WC-Nische.
-  { alongX: true, at: 5.735, t: 0.17, from: 7.54, to: 9.2, level: 1, height: 1.2 },
+  { alongX: true, at: 5.735, t: 0.17, from: 7.54, to: 9.2, level: 1, height: 2 },
   { alongX: false, at: 8.65, t: 0.15, from: 5.82, to: D, level: 1 },
   // Brüstung am Treppenloch: über dem unteren Lauf und auf der Wand zwischen den Läufen.
   { alongX: true, at: 4.57, t: 0.06, from: 4.26, to: 5.34, level: 1, height: 1 },
@@ -241,10 +446,52 @@ export function wallPieces(runs: readonly WallRun[] = WALL_RUNS): WallPiece[] {
     for (const open of [...(run.openings ?? [])].sort((p, q) => p.a - q.a)) {
       piece('wall', at, open.a, base, top);
       if (open.kind === 'door') piece('lintel', open.a, open.b, base + DOOR_H, top);
-      else piece(open.kind, open.a, open.b, base, top);
+      else {
+        // Brüstung, Fenster, Sturz — die Brüstung sperrt wie Wand.
+        const sill = base + (open.sill ?? 0);
+        const head = base + WINDOW_HEAD;
+        piece('wall', open.a, open.b, base, sill);
+        piece(open.kind, open.a, open.b, sill, head);
+        piece('lintel', open.a, open.b, head, top);
+      }
       at = open.b;
     }
     piece('wall', at, run.to, base, top);
+  }
+  return out.flatMap(underRoof);
+}
+
+/** Wie breit die Streifen einer Wand unter der Schräge sind. */
+const STRIP = 0.2;
+
+/**
+ * **Eine Wand oben unter die Dachschräge kürzen** — sonst stäche sie durch
+ * das Dach. Eine Wand quer zur Schräge (Nord, Süd, die Flurwand) wird in
+ * Streifen von 20 cm zerlegt, jeder so hoch, wie das Dach an seinem tieferen
+ * Ende erlaubt: Die Stufen verschwinden in der Dachhaut (`ROOF_THICK`), die
+ * dicker ist als eine Stufe. Eine Wand längs der Traufe wird als Ganzes
+ * gekürzt — zum Kniestock.
+ */
+function underRoof(p: WallPiece): WallPiece[] {
+  if (p.level !== 1) return [p];
+  const zMid = (p.z0 + p.z1) / 2;
+  if (!p.alongX) {
+    const limit = Math.min(roofLimit(p.x0, zMid), roofLimit(p.x1, zMid));
+    if (limit >= p.y1) return [p];
+    return limit > p.y0 + 1e-3 ? [{ ...p, y1: limit }] : [];
+  }
+  const out: WallPiece[] = [];
+  for (let a = p.x0; a < p.x1 - 1e-6; a += STRIP) {
+    const b = Math.min(a + STRIP, p.x1);
+    const top = Math.min(p.y1, roofLimit(a, zMid), roofLimit(b, zMid));
+    if (top <= p.y0 + 1e-3) continue;
+    // Volle Streifen nebeneinander bleiben ein Stück.
+    const last = out[out.length - 1];
+    if (last && top === p.y1 && last.y1 === p.y1 && Math.abs(last.x1 - a) < 1e-6) {
+      out[out.length - 1] = { ...last, x1: b };
+      continue;
+    }
+    out.push({ ...p, x0: a, x1: b, y1: top });
   }
   return out;
 }
