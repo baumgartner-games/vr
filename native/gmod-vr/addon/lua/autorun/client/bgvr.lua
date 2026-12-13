@@ -28,6 +28,8 @@ local cvStrip = CreateClientConVar("bgvr_strip", "1", false, false, "Posenstreif
 local cvLaser = CreateClientConVar("bgvr_laser", "1", false, false, "Zielstrahl aus der rechten Hand")
 local cvFovDeg = CreateClientConVar("bgvr_fovdeg", "0", false, false, "Nur zum Prüfen: fov fest vorgeben")
 local cvVm = CreateClientConVar("bgvr_viewmodel", "1", false, false, "Waffe an der rechten Hand zeigen")
+local cvTilt = CreateClientConVar("bgvr_test_neigung", "0", false, false,
+  "Nur zum Prüfen mit liegender Brille: Blick um so viele Grad nach unten kippen")
 
 local vr = {
   active = false,
@@ -76,7 +78,10 @@ local function worldAng(qx, qy, qz, qw)
   local rot = Angle(0, vr.yaw, 0)
   f:Rotate(rot)
   u:Rotate(rot)
-  return f:AngleEx(u)
+  local a = f:AngleEx(u)
+  local tilt = cvTilt:GetFloat()
+  if tilt ~= 0 then a:RotateAroundAxis(a:Right(), -tilt) end
+  return a
 end
 
 -- Den Quest-Raum so legen, dass der Kopf über der Figur steht und nach `yaw` blickt.
