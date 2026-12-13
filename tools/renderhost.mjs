@@ -28,6 +28,8 @@
  *   --rhw=0         Encoder in Software (Vergleich)
  *   --predict=0     mit `--client`: ohne Vorhersage
  *   --chromium      Playwrights Chromium statt des installierten Chrome
+ *   --native[=47810] für den nativen Host (`native/mac-host`, `--source=chrome`): Posen und
+ *                    Bilder über WebSocket an 127.0.0.1 statt WebRTC (Quest: native App)
  */
 import { spawn } from 'node:child_process';
 import { chromium } from 'playwright';
@@ -106,10 +108,16 @@ host.on('console', (message) => {
   if (text.includes('[fernrender]')) console.log(text);
   else if (message.type() === 'error') console.log(`[host-fehler] ${text}`);
 });
-const extraHost = ['rhw']
-  .filter((k) => args.has(k))
-  .map((k) => `&${k}=${args.get(k)}`)
-  .join('');
+const nativePort = args.has('native')
+  ? args.get('native') === 'true'
+    ? 47810
+    : Number(args.get('native'))
+  : 0;
+const extraHost =
+  ['rhw']
+    .filter((k) => args.has(k))
+    .map((k) => `&${k}=${args.get(k)}`)
+    .join('') + (nativePort ? `&rnative=${nativePort}` : '');
 const query = `renderhost=${encodeURIComponent(code)}&rfps=${fps}&rfov=${fov}&rmbps=${mbps}&rcodec=${codec}${extraHost}`;
 await host.goto(`${base}?${query}#${world}`);
 await host.waitForFunction(() => globalThis.bgvr?.world && globalThis.bgvrHost, null, {
@@ -136,8 +144,15 @@ console.log(
   `\nRender-Host läuft: ${world}, ${eyeW * 2}×${eyeH}, bis ${fps} fps, ${mbps} Mbit/s, ${codec}`,
 );
 console.log(`XR-Sitzung: ${presenting ? 'ja' : 'NEIN — bgvr.enterVR() schlug fehl'}`);
-console.log(`\n  Kopplungscode:  ${code}\n`);
-console.log('In der Brille: remote.html öffnen, Code eintippen, Suchen, Verbinden, VR starten.\n');
+if (nativePort) {
+  console.log(`\n  Nativ: Posen und Bilder über 127.0.0.1:${nativePort} (WebCodecs, H.264)`);
+  console.log('  Quest: native App starten (docs/agents/fernrendern.md, „Native App“).\n');
+} else {
+  console.log(`\n  Kopplungscode:  ${code}\n`);
+  console.log(
+    'In der Brille: remote.html öffnen, Code eintippen, Suchen, Verbinden, VR starten.\n',
+  );
+}
 
 if (withClient) {
   const client = await windowPage(1280, 720);

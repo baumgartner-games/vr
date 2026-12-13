@@ -215,7 +215,9 @@ Warnung, braucht aber ein natives Programm auf dem Mac statt Chrome).
 | `src/core/App.ts`                     | `afterFrame` (Haken nach jedem Bild), Menüpunkt `net:remote`                                      |
 | `src/core/xrEmulator.ts`              | `emulateQuest(true)`: IWER ohne DevUI und Layers                                                  |
 | `src/main.ts`                         | `?renderhost=` startet den Host                                                                   |
-| `tools/renderhost.mjs`                | `npm run renderhost`                                                                              |
+| `tools/renderhost.mjs`                | `npm run renderhost` (`--native`: für den nativen Host)                                           |
+| `native/mac-host/`                    | Nativer Host (Swift): UDP, VideoToolbox, Bildquellen Prüfraum/Chrome/Fenster („Native App“)       |
+| `native/quest-client/`                | Native Quest-App (C++, OpenXR, MediaCodec), `build.sh` („Native App“)                             |
 
 ## Auf der echten Quest gemessen (13.12.2026)
 
@@ -242,4 +244,185 @@ die zwei größten Posten, nicht der Mac. Hebel in dieser Reihenfolge: kleinere
 Bilder bzw. Ränder der Augen niedriger auflösen (weniger zu dekodieren und zu
 senden), Bild in Scheiben (Slices) schicken und dekodieren, 5-GHz/Wi-Fi-6-Netz
 prüfen; der große Sprung wäre ein nativer Client auf der Quest (MediaCodec mit
-niedriger Latenz statt Browser-Dekoder).
+niedriger Latenz statt Browser-Dekoder) — gebaut, siehe nächster Abschnitt.
+
+## Native App (Dezember 2026)
+
+Gewünscht: _„Du kannst gerne eine eigene quest app laufen lassen um die zeit zu
+reduzieren das muss nicht im web laufen um die latenz zu reduzieren."_ Ziel:
+Pose → Bild deutlich unter 30 ms im LAN, und später auch Mac-Spiele
+(Spielfenster) streamen.
+
+### Aufbau
+
+```
+Quest: native/quest-client (NativeActivity, C++, OpenXR, GLES)     Mac: native/mac-host (Swift, bgvr-host)
+  je Bild der Brille: Augen (Pose + Sichtfeld), Kopf,     ─UDP─►  Port 47800, Bildquelle (austauschbar):
+  Geschwindigkeit, Controller (xr-standard),                         test    Prüfraum in Metal, mit genau diesen Augen
+  vorhergesagte Anzeigezeit                                          chrome  Render-Host-Seite (WebSocket 127.0.0.1:47810)
+                                                                     window  ein Mac-Fenster (ScreenCaptureKit), flach
+                                                                   VideoToolbox H.264/HEVC: Echtzeit, kein B-Bild,
+                                                                   MaxFrameDelayCount 0, Low-Latency-Ratensteuerung
+  Stücke zusammensetzen, Verlust → Schlüsselbild-Bitte  ◄─UDP─  Pakete ≤ 1200 B; Kopf: Bild-/Posennummer, Zeiten,
+  MediaCodec (low-latency) → AImageReader (GPU, ohne Kopie)        die Augen, mit denen gerendert wurde
+  neuestes Bild → Swapchain → Projektionsebene MIT DER RENDERPOSE
+  (flach: Quad-Ebene, 3,2 m breit, 2,2 m vor dem Startpunkt)
+  die Laufzeit reprojiziert (ATW) selbst
+```
+
+- **Finden:** Die App ruft per UDP-Broadcast (`DISCOVER`) ins LAN, jeder
+  `bgvr-host` antwortet mit Name, Bildgröße und VR/flach. Die App nimmt den
+  ersten; ein fester Mac geht mit `--es host <IP>`. Kein Kopplungscode, keine
+  Vermittlung, kein https — das brauchte nur der Browser.
+- **Protokoll:** `native/quest-client/src/protocol.h` und
+  `native/mac-host/Sources/bgvr-host/Protocol.swift` müssen zueinander passen
+  (ein `static_assert` prüft die Größen). Pose 328 B, Bildkopf 152 B, Nutzlast
+  1048 B je Paket. Ping/Pong vergleicht die Uhren (der kürzeste Ping gilt),
+  daraus „hinauf“ und „hinab“ getrennt.
+- **Verlust:** Fehlt ein Bild in der Folge, verwirft die App alle P-Bilder bis
+  zum nächsten Schlüsselbild und bittet darum (Paket `KEY` und ein Bit in jeder
+  Pose, der Host nimmt höchstens eine Bitte je 100 ms). Ein ruhendes Fenster
+  liefert über ScreenCaptureKit keine neuen Bilder, darum kodiert der Host das
+  letzte bei Bedarf neu.
+- **Kein Stau:** Der Host rendert nur, wenn Quelle und Encoder frei sind; die
+  neueste Pose wartet, ältere verfallen. Die App nimmt je Bild der Brille das
+  neueste dekodierte Bild (`acquireLatestImage`).
+- **Projektionsebene mit der Renderpose:** Der Mac schreibt die Augen, mit
+  denen er gerechnet hat, in jeden Bildkopf; die App reicht sie unverändert als
+  `XrCompositionLayerProjectionView.pose/fov` ein. Die eigene Reprojektion aus
+  `client.ts` entfällt — das macht der Compositor der Quest (Drehung; für
+  Ortsbewegung fehlt ein Tiefenbild).
+- **Chrome als Quelle** (`--source=chrome`): `npm run renderhost -- --native`
+  lädt `?renderhost=…&rnative=47810`; `renderHost.ts` verbindet sich per
+  WebSocket statt WebRTC, bekommt die Posen als dieselbe `PoseMessage` und
+  schickt jedes Bild schon mit WebCodecs kodiert zurück (darunter liegt
+  ohnehin VideoToolbox); der Host verteilt es nur in UDP-Pakete. IWER rechnet
+  symmetrisch (`--fov`), der Host gibt der App die passenden Augen mit.
+- **Fenster als Quelle** (`--source=window --window=<Teil von Titel oder
+  App>`): ScreenCaptureKit, BGRA, bis `--max-width` (2560), in der Quest ein
+  flacher Bildschirm. Braucht die Freigabe „Bildschirmaufnahme“ für das
+  Terminal; `--list-windows` zeigt, was es gibt.
+- **WLAN:** Die App hält eine `WIFI_MODE_FULL_LOW_LATENCY`-Sperre (kein
+  Stromsparen des WLANs, solange sie vorne ist), die Pakete tragen DSCP 46.
+- **Statistik:** kleine Tafel unten im Blick (beide Sticks drücken schaltet um,
+  `--es stats 0` aus), dieselbe Zeile in `adb logcat -s BGVR` und im Terminal
+  des Hosts (`[quest] …`).
+
+### Bauen, installieren, starten
+
+Einmalig auf dem Mac (Java 17 ist da):
+
+```
+brew install --cask android-commandlinetools
+export JAVA_HOME=$(/usr/libexec/java_home -v 17)
+sdkmanager --sdk_root=$HOME/Library/Android/sdk "platforms;android-34" "build-tools;34.0.0" "ndk;27.2.12479018"
+```
+
+Quest-App — ohne Gradle (NDK-clang, aapt2, zipalign, apksigner); der
+OpenXR-Loader (Khronos) kommt beim ersten Bau von Maven Central, signiert wird
+mit dem Debug-Schlüssel in `~/.android/`:
+
+```
+native/quest-client/build.sh                    # → native/quest-client/build/bgvr-remote.apk
+ANDROID_SERIAL=<Seriennummer> native/quest-client/build.sh install
+adb shell am start -n de.baumgartner.vr.remote/android.app.NativeActivity
+#   Extras: --es host <IP>  --es hz 120  --es stats 0  --es latch 8  --es wifilock 0
+```
+
+Mac-Host:
+
+```
+cd native/mac-host && swift build -c release
+.build/release/bgvr-host                                   # Prüfraum (Metal)
+.build/release/bgvr-host --source=chrome                   # dazu: npm run renderhost -- --native
+.build/release/bgvr-host --source=window --window=Stardew --fps=60
+#   --eye=1024x1024 --mbps=40 --hevc --no-lowlatency --name=… --ws-port=47810 --list-windows
+```
+
+In der Brille steht die App in der Bibliothek unter „Unbekannte Quellen“ als
+_BGVR Fernbild_. Fallen beim Start über adb, auf der echten Quest gefunden:
+
+- **„Zu Controllern wechseln“** blockt den Start, wenn die Controller
+  schlafen — außer die App erklärt Handtracking
+  (`oculus.software.handtracking`, nicht Pflicht). Steht im Manifest.
+- **„Tracking aktivieren“** blockt Apps, die 6DoF verlangen, wenn die Brille
+  ohne Raum-Tracking läuft (liegt auf dem Tisch). Darum ist
+  `android.hardware.vr.headtracking` `required="false"`.
+- **„Position im Raum wird gesucht“** (Guardian) nimmt einen Tipper per
+  `adb shell input -d 0 tap <x> <y>` auf „Ohne Tracking fortfahren“ nur kurz
+  nach dem Wecken an: schlafen legen, wecken, `prox_close`, dann tippen
+  (Koordinaten aus `uiautomator dump --windows`).
+- Zwei adb-Geräte (USB und WLAN-adb): `ANDROID_SERIAL` setzen, sonst schlägt
+  `adb install` fehl, ohne dass es auffällt.
+
+### Gemessen auf der echten Quest (13.12.2026)
+
+Quest 3 (90 Hz) und Mac M5 Pro **beide im WLAN** (Ping Quest ↔ Mac 5–7 ms),
+2 × 1024² je Auge, H.264, Mittel über 20–25 Sekundenwerte (je Sekunde der
+Median). „Pose → eingereicht“ entspricht dem „Pose → Bild“ des Browsers: von
+der abgeschickten Pose bis zum Bild der Brille, in dem das Videobild übergeben
+wird.
+
+| Stufe                             | Browser (`remote.html`)  | Nativ, Prüfraum (Metal) | Nativ, Chrome (Haunting) |
+| --------------------------------- | ------------------------ | ----------------------- | ------------------------ |
+| Pose hinauf (WLAN)                | 4,4–5,7 ms               | 4,5 ms                  | 4,3 ms                   |
+| Rendern (Mac)                     | 1,5–1,7 ms               | 1,1 ms                  | 2,1 ms                   |
+| Kodieren (Mac)                    | 10,2–10,4 ms (WebCodecs) | 4,5 ms (VideoToolbox)   | 10,3 ms (WebCodecs)      |
+| Übertragen hinab                  | 11,8–15,7 ms (SCTP)      | 3,9 ms (UDP)            | 5,8 ms (UDP)             |
+| Dekodieren (Quest)                | 16,3–19 ms               | 3,8 ms (MediaCodec)     | 4,8 ms (MediaCodec)      |
+| **Pose → dekodiert**              | –                        | **18,1 ms**             | **27,8 ms**              |
+| **Pose → eingereicht („→ Bild“)** | **48–56 ms**             | **23,1 ms**             | **34,3 ms**              |
+| Bild später als lokal gerendert   | –                        | 22 ms (2 Bilder)        | 33 ms (3 Bilder)         |
+| Anzeige der Brille (`VrApi`)      | 90 fps                   | 90 fps, Stale ≈ 0       | 90 fps, Stale ≈ 0        |
+| Bilder vom Mac je Sekunde         | 41–56                    | 89 (86 neu gezeigt)     | 89 (85 neu gezeigt)      |
+| Bitrate                           | 7–15 Mbit/s              | 4 Mbit/s                | 30 Mbit/s                |
+
+Fenster als Quelle (Stardew Valley, 1920 × 1080, 60 Bilder/s): Kodieren
+5,2 ms, Übertragen 3,3 ms, Dekodieren 3,9 ms; das Bild steht ruhig als
+Leinwand im Raum, der Kopf bewegt sich frei davor.
+
+Wie zu lesen:
+
+- **Die Quest war der große Posten.** Dekodieren fällt von 16–19 ms (Quest
+  Browser) auf 4–5 ms (MediaCodec in einen AImageReader), Übertragen von
+  12–16 ms (SCTP im Datenkanal) auf 4–6 ms (UDP) — zusammen über 20 ms.
+- **Mit Chrome als Quelle bleibt Chromes Kodieren** (10 ms für 2 × 1024²,
+  samt Abholen der Leinwand) der größte Posten; VideoToolbox direkt braucht für
+  dieselbe Größe 4,5 ms. Darum: Prüfraum 23 ms, Haunting über Chrome 34 ms.
+  **Unter 30 ms nur, wenn die Bilder nativ auf dem Mac entstehen** (Metal,
+  Spielfenster), nicht über Chrome.
+- **Rohbilder aus Chrome** (`readPixels`, 8 MB je Bild über den WebSocket, der
+  Host kodiert) waren langsamer: 32 ms nur für Hin und Zurück, 28 Bilder/s —
+  verworfen und wieder ausgebaut. Einen schnelleren Weg aus Chrome heraus
+  (geteilte GPU-Textur) gibt es nicht; ScreenCaptureKit auf das Chrome-Fenster
+  hinge am Bildschirmtakt (bis 16 ms dazu).
+- **„Bild später als lokal“** ist, was man bei Händen, Spielgeschehen und
+  Ortsbewegung spürt: so viel später erscheint das Bild als ein lokal
+  gerendertes mit derselben Pose. Kopfdrehen gleicht der Compositor aus.
+- **Der Vorlauf der Brille** (von `xrWaitFrame` bis zur vorhergesagten
+  Anzeige) lag meist bei 18 ms, in einzelnen Sitzungen bei 40 ms — das ist die
+  Laufzeit selbst. Bis zum Licht („Pose → Anzeige“) sind es darum 41 ms
+  (Prüfraum) bzw. 52 ms (Chrome); ein lokal gerendertes Spiel hätte hier die
+  18 ms.
+- **Spät zugreifen** (`--es latch 8`: das Videobild erst 8 ms nach Bildbeginn
+  holen) senkt „Bild später als lokal“ im Mittel von 22 auf 14 ms, aber die
+  Laufzeit verlängert dafür ihren Vorlauf (`Prd` 20 → 28 ms) — unterm Strich
+  3 ms. Vorgabe bleibt 0.
+- `KEY_LOW_LATENCY` bestätigt der Decoder (`c2.qti.avc.decoder`) im
+  Eingabeformat nicht; 3,8 ms für 2048 × 1024 sprechen trotzdem dafür, dass er
+  nichts puffert.
+
+### Was fehlt
+
+- **Eingaben fürs Fenster:** Controller → Tastatur/Maus/Gamepad im Mac-Spiel
+  (`CGEvent` oder virtuelles HID) ist nicht gebaut; Posen und Knöpfe kommen
+  schon beim Host an (`PoseIn.hands`).
+- Kein Ton, keine Haptik.
+- Mehrere Macs: Die App nimmt den ersten, der antwortet (keine Auswahl).
+- HEVC (`--hevc`) ist eingebaut, auf der Quest aber nicht gemessen.
+- Ortsbewegung reprojiziert der Compositor ohne Tiefenbild nicht
+  (`XR_KHR_composition_layer_depth`; der Mac müsste Tiefe mitschicken).
+- Mac per Kabel ans Netz: spart vermutlich 2–3 ms je Richtung (nicht gemessen).
+- Unter 30 ms mit dem Spiel selbst bräuchte einen Renderer auf dem Mac ohne
+  Chrome dazwischen; der Prüfraum zeigt, dass die Kette es kann
+  (Pose → dekodiert 18 ms).
