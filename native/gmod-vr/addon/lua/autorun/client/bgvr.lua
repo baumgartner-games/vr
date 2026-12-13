@@ -234,6 +234,38 @@ local function update()
   end
 end
 
+-- **Die Mündung**: Ursprung von Schuss und Zielstrahl. Am liebsten der Anhängepunkt „muzzle“
+-- des ViewModels (das hängt per CalcViewModelView an der Hand, unten), solange er plausibel nah
+-- an der Hand liegt; sonst ein Stück vor der Hand auf ihrer Zeigerichtung. Die Richtung ist
+-- immer die der Hand — so zeigen Laser und Kugel auf dasselbe.
+local MUZZLE_FALLBACK = 8   -- Einheiten (≈ Zoll) vor der Hand
+local function muzzle(ply, right)
+  local dir = right.ang:Forward()
+  local wep = IsValid(ply) and ply:GetActiveWeapon()
+  local vm = IsValid(ply) and ply:GetViewModel()
+  if cvVm:GetBool() and IsValid(wep) and IsValid(vm) then
+    local id = vm:LookupAttachment("muzzle")
+    local att = id and id > 0 and vm:GetAttachment(id)
+    if att and att.Pos:DistToSqr(right.pos) < 40 * 40 then return att.Pos, dir end
+  end
+  return right.pos + dir * MUZZLE_FALLBACK, dir
+end
+vr.muzzle = muzzle
+
+-- Der Server lässt Kugeln aus der Mündung fliegen (bgvr_sv.lua, EntityFireBullets). Er bekommt
+-- sie mit jedem Eingabetakt; im Einzelspieler kostet das nichts.
+local lastMuzzleSent = 0
+local function sendMuzzle(ply, right)
+  local now = RealTime()
+  if now - lastMuzzleSent < 1 / 120 then return end
+  lastMuzzleSent = now
+  local pos, dir = muzzle(ply, right)
+  net.Start("bgvr_muzzle", true)
+  net.WriteVector(pos)
+  net.WriteVector(dir)
+  net.SendToServer()
+end
+
 -- Eingaben: Laufen folgt dem Kopf, Zielen der rechten Hand.
 hook.Add("CreateMove", "bgvr", function(cmd)
   if not vr.active or not vr.head then return end
@@ -243,6 +275,7 @@ hook.Add("CreateMove", "bgvr", function(cmd)
   local aimAng = (right and right.valid and right.ang) or vr.head.ang
   local view = Angle(aimAng.p, aimAng.y, 0)
   cmd:SetViewAngles(view)
+  if right and right.valid then sendMuzzle(ply, right) end
 
   -- Die Figur läuft dem Kopf hinterher (in 0,1 s), dazu der Stick.
   local p = ply:GetPos()
@@ -382,10 +415,10 @@ hook.Add("PostDrawTranslucentRenderables", "bgvr", function(depth, sky, sky3d)
   local ply = LocalPlayer()
   local right, left = vr.hands[2], vr.hands[1]
   if cvLaser:GetBool() and right and right.valid then
-    local dir = right.ang:Forward()
-    local tr = util.TraceLine({ start = right.pos, endpos = right.pos + dir * 4096, filter = ply })
+    local from, dir = muzzle(ply, right)
+    local tr = util.TraceLine({ start = from, endpos = from + dir * 4096, filter = ply, mask = MASK_SHOT })
     render.SetMaterial(laserMat)
-    render.DrawBeam(right.pos, tr.HitPos, 0.4, 0, 1, Color(255, 60, 60, 200))
+    render.DrawBeam(from, tr.HitPos, 0.4, 0, 1, Color(255, 60, 60, 200))
   end
   if left and left.valid and IsValid(ply) then
     local a = Angle(left.ang.p, left.ang.y, left.ang.r)

@@ -219,7 +219,6 @@ es fühlt sich direkt an; Hände, Laufen und Spielgeschehen hängen ≈ 45 ms na
 - Zwischensequenzen (`point_viewcontrol`, die G-Man-Rede am Anfang von
   `d1_trainstation_01`) zeigen sich nicht: gerendert wird immer vom Kopf aus.
   Für HL2 lieber `d1_trainstation_02` und folgende.
-- Kugeln fliegen vom Auge der Figur in Handrichtung, nicht aus der Hand.
 - Die Waffe sitzt geschätzt an der Hand (Versatz aus dem ViewModel), nicht für
   jede Waffe passend. Hände ohne Waffe gibt es nicht.
 - Die Hinweise von Sandbox (`cl_showhints`) schaltet das Addon während VR aus
@@ -241,3 +240,23 @@ es fühlt sich direkt an; Hände, Laufen und Spielgeschehen hängen ≈ 45 ms na
 | `native/gmod-vr/spiel-starten.sh` | Garry's Mod über Steam im Fenster mit Karte starten |
 | `native/gmod-vr/quest-nachstellen.py` | Quest nachstellen, Zahlen und H.264-Mitschnitt |
 | `native/mac-host/Sources/bgvr-host/GmodSource.swift` | Bildquelle `gmod`: Posen weiterreichen, Fenster aufnehmen, Streifen lesen, Augen dazu |
+
+## Schuss aus dem Lauf
+
+Kugeln starten an der **Mündung der Waffe in der Hand**, nicht am Auge der Figur.
+`bgvr.lua` rechnet die Mündung (`muzzle`: Anhängepunkt „muzzle“ des ViewModels,
+solange er höchstens 40 Einheiten von der Hand liegt, sonst 8 Einheiten vor der
+Hand auf ihrer Zeigerichtung) und schickt sie mit jedem Eingabetakt als
+`bgvr_muzzle` an den Server. `bgvr_sv.lua` setzt in `EntityFireBullets`
+`data.Src`/`data.Dir` darauf. Schutz: nur bis 60 Einheiten vom Auge, Angaben
+älter als 0,5 s gelten nicht (dann wie gewohnt vom Auge); steckt die Mündung in
+einer Wand, startet die Kugel davor (Spur Auge → Mündung) — durch Wände schießen
+geht nicht. Der rote Zielstrahl beginnt an derselben Mündung, Laser und Kugel
+zeigen also auf denselben Punkt. Gravity Gun und _benutzen_ gehen weiter vom
+Auge in Handrichtung; Geschosse (Armbrust, Raketen, Granaten) fliegen wie im
+Spiel vorgesehen, nicht über `FireBullets`.
+
+Prüfen: `echo -n "CMD bgvr_muzzle_debug 1" | nc -u -w0 127.0.0.1 47801`, dann
+schreibt jeder Schuss Ursprung und Abstand zum Auge ins Protokoll. Am Mac mit
+`quest-nachstellen.py --trigger` gemessen (Pistole, gm_construct): Ursprung
+45–48 Einheiten vom Auge an der Hand der nachgestellten Brille, keine Wand.
