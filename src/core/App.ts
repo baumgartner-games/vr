@@ -3749,6 +3749,7 @@ export class App {
           this.voiceEntry(),
           this.chatMenu(),
           this.spectateMenu(),
+          this.remoteRenderEntry(),
           {
             id: 'net:leave',
             label: 'Verbindung trennen',
@@ -3776,6 +3777,7 @@ export class App {
             accent: 0x4aa8ff,
             run: () => void this.joinRoom(randomRoomCode()),
           },
+          this.remoteRenderEntry(),
         ];
 
     return {
@@ -3785,6 +3787,25 @@ export class App {
       icon: 'worlds',
       accent: this.net.connected ? 0x5ee0a0 : 0x6f7d99,
       children,
+    };
+  }
+
+  /**
+   * **Fernrendern** (`remote.html`, `docs/agents/fernrendern.md`): ein Rechner
+   * im selben WLAN rechnet das Bild, diese Brille zeigt es nur an. Eine eigene
+   * Seite, weil sie das Spiel gar nicht lädt — darum geht es ja. In der Brille
+   * endet damit die Sitzung; drüben startet man sie mit _VR starten_ neu.
+   */
+  private remoteRenderEntry(): MenuEntry {
+    return {
+      id: 'net:remote',
+      label: 'Rechner als Grafikkarte',
+      sub: 'Fernrendern: Bild kommt vom Mac im WLAN · öffnet eine eigene Seite',
+      icon: 'worlds',
+      accent: 0x9fe3ff,
+      run: () => {
+        if (typeof window !== 'undefined') window.location.href = './remote.html';
+      },
     };
   }
 
@@ -4268,7 +4289,16 @@ export class App {
     } catch (error) {
       this.frameFailed(error);
     }
+    // Gleich nach dem Bild, solange der Puffer der Leinwand noch voll ist.
+    this.afterFrame?.(time);
   };
+
+  /**
+   * **Wer das fertige Bild noch braucht** — der Render-Host des Fernrenderns
+   * (`remote/renderHost.ts`) holt es hier als `VideoFrame` ab, bevor der
+   * Browser die Leinwand wegschickt. Sonst `null`, und nichts kostet etwas.
+   */
+  afterFrame: ((time: number) => void) | null = null;
 
   private frameFailed(error: unknown): void {
     const message = error instanceof Error ? error.message : String(error);

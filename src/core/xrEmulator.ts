@@ -25,8 +25,15 @@ export function questEmulated(): boolean {
   return installing !== null;
 }
 
-/** Den Emulator einsetzen, einmal je Seite. Danach meldet `navigator.xr` eine Quest 3. */
-export function emulateQuest(): Promise<void> {
+/**
+ * Den Emulator einsetzen, einmal je Seite. Danach meldet `navigator.xr` eine Quest 3.
+ *
+ * `bare`: ohne DevUI und ohne Layers — für den Render-Host des Fernrenderns
+ * (`remote/renderHost.ts`). Dort setzt die echte Brille Kopf und Hände, die
+ * DevUI würde dagegen steuern; und ohne Layers landet alles, auch das Menü,
+ * in **einer** Leinwand, die als Video hinausgeht.
+ */
+export function emulateQuest(bare = false): Promise<void> {
   installing ??= (async () => {
     const [{ XRDevice, metaQuest3 }, { DevUI }, { default: LayersPolyfill }] = await Promise.all([
       import('iwer'),
@@ -44,6 +51,7 @@ export function emulateQuest(): Promise<void> {
     // setzt den Polyfill ein und überschreibt gleich darauf dessen
     // `XRWebGLBinding` mit dem eigenen (iwer 2.5.0) — dann gibt es keine
     // Projektionsebene, und das Menü käme nie als Ebene.
+    if (bare) return;
     new LayersPolyfill();
     new DevUI(device);
   })();

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#05070d" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <title>Fernrendern — Baumgartner VR</title>
+    <meta
+      name="description"
+      content="Die Brille als Bildschirm und Joystick: ein Rechner im selben Netz rechnet das Bild."
+    />
+    <style>
+      body {
+        margin: 0;
+        background: #05070d;
+        color: #dce6ff;
+        font:
+          16px/1.4 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 720px;
+        margin: 0 auto;
+        padding: 24px;
+      }
+      h1 {
+        font-size: 22px;
+        margin: 0 0 4px;
+      }
+      p {
+        color: #9fb0d0;
+        margin: 4px 0 16px;
+      }
+      label {
+        display: block;
+        margin: 12px 0 4px;
+        color: #9fb0d0;
+      }
+      input {
+        font: inherit;
+        padding: 10px 12px;
+        border-radius: 10px;
+        border: 1px solid #2a3756;
+        background: #0d1424;
+        color: inherit;
+        width: 220px;
+      }
+      button {
+        font: inherit;
+        padding: 10px 16px;
+        border-radius: 10px;
+        border: 0;
+        background: #2b5cff;
+        color: #fff;
+        cursor: pointer;
+      }
+      button:disabled {
+        background: #2a3756;
+        color: #6f7d99;
+        cursor: default;
+      }
+      ul {
+        list-style: none;
+        padding: 0;
+      }
+      li {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 12px;
+        border: 1px solid #2a3756;
+        border-radius: 12px;
+        margin: 8px 0;
+      }
+      li small {
+        color: #9fb0d0;
+        display: block;
+      }
+      #status {
+        color: #5ee0a0;
+        min-height: 1.4em;
+      }
+      #stats {
+        white-space: pre-wrap;
+        font:
+          13px/1.4 ui-monospace,
+          monospace;
+        color: #9fb0d0;
+        background: #0d1424;
+        padding: 12px;
+        border-radius: 10px;
+      }
+      #scene {
+        position: fixed;
+        inset: auto 0 0 auto;
+        width: 320px;
+        height: 180px;
+        border-top-left-radius: 12px;
+      }
+      /* In der (nachgestellten) Brille: das ganze Fenster. */
+      #scene.full {
+        inset: 0;
+        width: 100vw;
+        height: 100vh;
+        border-radius: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <!--
+      **Fernrendern, die Seite für die Brille** (`src/remote/client.ts`).
+      Kein Spiel, keine Welt, keine Physik: nur Posen hinaus, Bild herein, und
+      das Bild so gedreht, dass eine Kopfbewegung seit dem Rechnen ausgeglichen
+      ist. Siehe `docs/agents/fernrendern.md`.
+    -->
+    <main>
+      <h1>Fernrendern</h1>
+      <p>
+        Ein Rechner im selben WLAN rechnet das Bild, die Brille zeigt es nur an. Auf dem Mac:
+        <code>npm run renderhost</code>.
+      </p>
+      <label for="code">Kopplungscode (steht im Fenster des Macs)</label>
+      <input id="code" autocomplete="off" autocapitalize="off" spellcheck="false" />
+      <button id="search" type="button">Suchen</button>
+      <div id="status"></div>
+      <ul id="hosts"></ul>
+      <button id="vr" type="button" disabled>VR starten</button>
+      <h2>Messwerte</h2>
+      <div id="stats">–</div>
+    </main>
+    <canvas id="scene"></canvas>
+    <script type="module" src="/src/remote/client.ts"></script>
+  </body>
+</html>

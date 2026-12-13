@@ -439,6 +439,8 @@ export default defineConfig({
         tools: resolve(__dirname, 'tools.html'),
         inputs: resolve(__dirname, 'inputs.html'),
         kaykitEditor: resolve(__dirname, 'kaykit-editor.html'),
+        // Fernrendern, die Seite für die Brille (`src/remote/client.ts`).
+        remote: resolve(__dirname, 'remote.html'),
       },
       output: {
         entryFileNames: 'assets/[name]-[hash].js',
