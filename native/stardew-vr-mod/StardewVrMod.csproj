@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Der SMAPI-Mod der VR-Seite `stardew.html` (siehe docs/agents/stardew-vr.md).
+    `dotnet build` baut ihn und legt ihn dank ModBuildConfig gleich in den
+    Mods-Ordner des Spiels. Build-Ausgaben (bin/, obj/) stehen in .gitignore.
+  -->
+  <PropertyGroup>
+    <AssemblyName>StardewVrMod</AssemblyName>
+    <RootNamespace>StardewVrMod</RootNamespace>
+    <Version>0.1.0</Version>
+    <!-- Stardew Valley 1.6 läuft auf .NET 6, also auch der Mod. -->
+    <TargetFramework>net6.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <!-- Kein ZIP für Nexus: der Mod ist privat und wird nur lokal gebaut. -->
+    <EnableModZip>false</EnableModZip>
+    <!-- .NET 6 ist aus dem Support — die Warnung des neueren SDK sagt nichts Neues. -->
+    <CheckEolTargetFramework>false</CheckEolTargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Pathoschild.Stardew.ModBuildConfig" Version="4.4.0" />
+  </ItemGroup>
+</Project>

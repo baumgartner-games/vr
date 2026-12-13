@@ -1,0 +1,10 @@
+{
+  "Name": "Stardew VR Diorama",
+  "Author": "baumgartner-games",
+  "Version": "0.1.0",
+  "Description": "Liest Karte, Aufsteller und Figuren aus dem laufenden Spiel und schickt sie an die VR-Seite stardew.html; Controller-Eingaben kommen zurück.",
+  "UniqueID": "baumgartner-games.StardewVrDiorama",
+  "EntryDll": "StardewVrMod.dll",
+  "MinimumApiVersion": "4.0.0",
+  "UpdateKeys": []
+}

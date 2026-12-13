@@ -9,3 +9,7 @@ dist/
 
 # Worktrees der Agenten-Sessions (Claude Code) — nie einchecken.
 .claude/worktrees/
+
+# SMAPI-Mod für Stardew-VR: Build-Ausgaben nie einchecken.
+native/stardew-vr-mod/bin/
+native/stardew-vr-mod/obj/
