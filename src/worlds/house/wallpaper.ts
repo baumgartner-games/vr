@@ -37,11 +37,15 @@ export const WALLPAPERS: readonly Wallpaper[] = [
   { id: 'stripes', label: 'Tapete grün gestreift', swatch: '#6f9a74', repeat: 0.5 },
   { id: 'wood', label: 'Holzvertäfelung', swatch: '#8a5a36', repeat: 1 },
   { id: 'tiles', label: 'Fliesen blau', swatch: '#8fb4d6', repeat: 0.5 },
+  { id: 'klinker', label: 'Klinker dunkelrot', swatch: '#6b2a21', repeat: 0.5 },
 ];
 
 export function wallpaperById(id: string): Wallpaper | null {
   return WALLPAPERS.find((one) => one.id === id) ?? null;
 }
+
+/** Die Steine des Klinkers — dunkles Rot bis Braun, wie an der Fassade. */
+const KLINKER = ['#6b2a21', '#7a3226', '#5a231d', '#843a2a', '#4c1f1b', '#6f3a2c', '#8c4330'];
 
 /** Wie viele Bildpunkte ein Muster je Seite hat. */
 export const WALLPAPER_SIZE = 64;
@@ -101,6 +105,17 @@ export function wallpaperColor(id: string, u: number, v: number): Rgb {
       if (seam) return hex('#4a2e1c');
       const grainLine = Math.sin(v * 40 + Math.floor(board) * 3 + Math.sin(u * 30) * 1.5);
       return shade(hex('#8a5a36'), grainLine * 0.08 + n * 0.05 + (Math.floor(board) % 2) * 0.06);
+    }
+    case 'klinker': {
+      // Der Klinker von Unser Haus: acht Schichten je Wiederholung (gut 6 cm),
+      // zwei Steine je Schicht, jede zweite um einen halben Stein versetzt;
+      // jeder Stein in einem anderen dunklen Rot oder Braun, die Fuge hellgrau.
+      const row = Math.floor(v * 8);
+      const shifted = u * 2 + (row % 2 ? 0.5 : 0);
+      const mortar = (v * 8) % 1 < 0.14 || shifted % 1 < 0.035;
+      if (mortar) return shade(hex('#9e978d'), n * 0.1);
+      const stone = (row * 5 + Math.floor(shifted) * 3 + row * row) % KLINKER.length;
+      return shade(hex(KLINKER[stone]!), n * 0.1);
     }
     case 'tiles': {
       const joint = (u * 2) % 1 < 0.05 || (v * 2) % 1 < 0.05;

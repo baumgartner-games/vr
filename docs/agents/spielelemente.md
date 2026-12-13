@@ -67,21 +67,21 @@ eigentlich sowieso bereits von Haus aus 2x2 undurchgehbar sein."_
 
 Ein Eintrag `GameElement` in `ELEMENTS`:
 
-| Feld     | Was es sagt                                                                                                                                        |
-| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `id`     | Der Name, unter dem ein Plan es bestellt (`ElementSpot.element`), etwa `'board'`                                                                   |
-| `label`  | Der deutsche Name                                                                                                                                  |
-| `tiles`  | **Grundfläche in Kacheln**, Breite × Tiefe, für ein Element, das nach Süden schaut. Der runde Tisch `[2, 2]`, alles andere `[1, 1]`, auch das Band |
-| `height` | **Wie hoch der Körper ist**, nicht das Modell: 1,40 m für jedes Möbel mit Zweck, 0,5 m für das flache Band                                         |
+| Feld     | Was es sagt                                                                                                                                                                  |
+| -------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`     | Der Name, unter dem ein Plan es bestellt (`ElementSpot.element`), etwa `'board'`                                                                                             |
+| `label`  | Der deutsche Name                                                                                                                                                            |
+| `tiles`  | **Grundfläche in Kacheln**, Breite × Tiefe, für ein Element, das nach Süden schaut. Der runde Tisch `[2, 2]`, alles andere `[1, 1]`, auch das Band                           |
+| `height` | **Wie hoch der Körper ist**, nicht das Modell: 1,40 m für jedes Möbel mit Zweck, 0,5 m für das flache Band                                                                   |
 | `solid`  | **Was davon sperrt**, in Metern um die Mitte — ohne Angabe die ganze Grundfläche. Beim Baum nur der Stamm (`[0.5, 0.5]`, 2 × 2 Zellen), bei Gras und Blumen `[0, 0]`: nichts |
-| `kind`   | Was man damit tut, eine Stationsart der Küche (`kitchenCarry.StationKind`) ; `null` für etwas, das nur im Weg steht                                |
-| `work`   | Bei einem Brett: `'chop'` (schneiden) oder `'roll'` (ausrollen)                                                                                    |
-| `gives`  | Was eine Kiste oder ein Stapel hergibt, als Vorschlag. Die Stelle im Plan gewinnt (`ElementSpot.gives`)                                            |
-| `holds`  | Was zu Beginn **auf** der Station steht und mitgenommen werden kann, als `KitchenItem`: der Topf auf dem Herd (`stove-pot`). Kein Teil des Bilds   |
-| `lit`    | **Ob das Möbel selbst leuchten kann** — ohne Angabe jedes Element mit `kind` (`elementLit`). Dann sind alle Teile Bilder unter der Station         |
-| `opens`  | **Was `A` aufmacht**, wenn es keine Station ist: `'outfit'`, die Seite _Aussehen_ (die Garderobe). Dann leuchtet das ganze Möbel, sobald man darauf schaut |
-| `rack`   | **Ein Abtropfgitter wie in der Sandbox**: höchstens vier Teller, zu Beginn voll, einzeln in den Fächern gezeigt. Nur beim Tellerstapel             |
-| `parts`  | Die Rohmodelle, aus denen es besteht. Das erste steht auf dem Boden                                                                                |
+| `kind`   | Was man damit tut, eine Stationsart der Küche (`kitchenCarry.StationKind`) ; `null` für etwas, das nur im Weg steht                                                          |
+| `work`   | Bei einem Brett: `'chop'` (schneiden) oder `'roll'` (ausrollen)                                                                                                              |
+| `gives`  | Was eine Kiste oder ein Stapel hergibt, als Vorschlag. Die Stelle im Plan gewinnt (`ElementSpot.gives`)                                                                      |
+| `holds`  | Was zu Beginn **auf** der Station steht und mitgenommen werden kann, als `KitchenItem`: der Topf auf dem Herd (`stove-pot`). Kein Teil des Bilds                             |
+| `lit`    | **Ob das Möbel selbst leuchten kann** — ohne Angabe jedes Element mit `kind` (`elementLit`). Dann sind alle Teile Bilder unter der Station                                   |
+| `opens`  | **Was `A` aufmacht**, wenn es keine Station ist: `'outfit'`, die Seite _Aussehen_ (die Garderobe). Dann leuchtet das ganze Möbel, sobald man darauf schaut                   |
+| `rack`   | **Ein Abtropfgitter wie in der Sandbox**: höchstens vier Teller, zu Beginn voll, einzeln in den Fächern gezeigt. Nur beim Tellerstapel                                       |
+| `parts`  | Die Rohmodelle, aus denen es besteht. Das erste steht auf dem Boden                                                                                                          |
 
 **Die Grundfläche wird ganz gesperrt.** Eine Kachel ist ein Meter und
 2 × 2 Zellen, und ein Element auf einer Kachel sperrt alle vier. Ein Tisch auf
@@ -143,35 +143,35 @@ Zentimeter über der Zeile daneben, und der Test verbietet es.
 Alles aus _Restaurant Bits_ (`restaurant-bits/…`), außer wo es dasteht.
 `counter_A`/`counter_B` sind `kitchencounter_straight_A`/`_B`.
 
-| Id                                                | Name                                 | Art (`kind`)                                 | Teile                                                                                                                                                                                                                                                         |
-| ------------------------------------------------- | ------------------------------------ | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `counter`                                         | Arbeitsplatte                        | `top`                                        | `counter_A`                                                                                                                                                                                                                                                   |
-| `kitchen-table`                                   | Arbeitstisch (Restaurant → Arbeitsplatten, Möbel → Tische)| `top`                                        | `kitchentable_A`                                                                                                                                                                                                                                              |
-| `board`                                           | Arbeitsplatte mit Schneidebrett      | `board`, `work: 'chop'`                      | `counter_B`, `cuttingboard` (Ablage), `knife` flach und quer                                                                                                                                                                                                  |
-| `rolling-board`                                   | Nudelbrett                           | `board`, `work: 'roll'`                      | `counter_A`, `rollingpin` auf 10 cm                                                                                                                                                                                                                           |
-| `crate-buns` … `crate-mushrooms`                  | zwölf Vorratskisten                  | `crate`                                      | je eine Kiste mit Inhalt (`crate_buns`, `crate_steak`, …); `crate()` baut sie. Die Steakkiste gibt ein Steak (brät wie Schinken, auf dem Brett wird es zum Patty)                                                                                             |
-| `crate-patties`                                   | Pattykiste                           | `crate`, gibt `patty`                        | leere `crate`, darin vier rohe Pattys (`food_ingredient_burger_uncooked`, `sink`)                                                                                                                                                                             |
-| `crate-plates`                                    | Tellerkiste                          | `crate`, gibt `plate`                        | leere `crate`, darin sechs `plate`, je 13° verdreht (`sink`); gibt Teller, so viele man will, und nimmt einen leeren zurück                                                                                                                                   |
-| `pizza-supply`                                    | Pizza-Vorratsbox                     | `crate`, gibt `pizza`                        | leere `crate`, obenauf `food_pizza_pepperoni_plated`                                                                                                                                                                                                          |
-| `stove`                                           | Herdplatte mit Pfanne                | `stove`, `holds: 'pan'`                      | `stove_single`; die Pfanne der Sandbox-Küche (`itemModels.KITCHEN_PAN`, aus `kitchen.glb`) steht als Ding der Küche darauf, geht mit und brät darin                                                                                                           |
-| `stove-pot`                                       | Herdplatte mit Topf                  | `stove`, `holds: 'pot'`                      | `stove_single`; der Topf `pot_A` ist kein Teil, sondern steht als Ding der Küche darauf und geht mit                                                                                                                                                          |
-| `hob`                                             | Herdplatte                           | `stove`                                      | `stove_single`, leer; ein Topf mit Wasser darauf kocht wie auf `stove-pot`                                                                                                                                                                                    |
-| `griddle`                                         | Sichere Kochstelle                   | `griddle`                                    | die gebaute Kochstelle der Sandbox (`built:griddle`, `elements/builtParts` → `kitchenGriddle.GriddleKit`, ausdrücklich gewünscht); brät ohne Pfanne allein, verkohlt nie, brennt nie                                                                          |
-| `sink`                                            | Waschbecken                          | `sink`                                       | `kitchencounter_sink` (Platte mit Becken und Hahn); füllt den Topf, den man davorhält                                                                                                                                                                         |
-| `extinguisher`                                    | Feuerlöscher                         | `top`, `holds: 'extinguisher'`               | `counter_A`; der Löscher (`mixed-bag/fire_extinguisher`) steht als Ding der Küche darauf und geht mit                                                                                                                                                         |
-| `bin`                                             | Mülleimer                            | `bin`                                        | `block-bits/trashcan` auf 0,55 m                                                                                                                                                                                                                              |
-| `plate-stack`                                     | Tellerstapel                         | `drain`, gibt `plate`, `rack`                | `counter_A`, das leere `dishrack`; die Teller (höchstens vier) zeigt die Station einzeln in den Fächern                                                                                                                                                       |
-| `bowl-stack`                                      | Schüsselstapel                       | `drain`, gibt `bowl`                         | `counter_A`, zwei `bowl`                                                                                                                                                                                                                                      |
-| `pizzabox-stack`                                  | Kartonstapel                         | `drain`, gibt `pizzabox`                     | `counter_A`, `pizzabox_stacked`                                                                                                                                                                                                                               |
-| `ice-stand`                                       | Eisstand                             | `drain`, gibt `cone`                         | `counter_A`, `icecream_cone_stacked` (0,5 m), `icecream_scoop` (0,3 m, liegend), wie die Eisecke im Laden, nach Süden; ein Vorrat: `A` gibt ein Hörnchen                                                                                                      |
-| `ice-machine`                                     | Eismaschine                          | `icemachine`                                 | `counter_A`, obenauf `icecream_machine`; füllt die Eiswanne, die man davorhält — leer mit Vanille, danach jedes Mal die nächste Sorte (`kitchenCarry.atMachine`, `kitchenRecipes.nextTrayFill`)                                                               |
-| `ice-tray-vanilla` / `-strawberry` / `-chocolate` | Eiswanne Vanille / Erdbeere / Schoko | `top`, `holds: 'tray'` mit Sorte (`holdsOn`) | `counter_A`; die Wanne (`icecream_container` + Füllung) steht als Ding der Küche darauf, um 90° gedreht, eine je Platte. Man trägt sie; auf einer Platte schöpft man daraus, sie wird nie leer (`kitchenRecipes.trayScoop`); leer macht sie nur der Mülleimer |
-| `crate-trays`                                     | Kiste mit Eiswannen                  | `crate`, gibt `tray`                         | leere `crate`, darin zwei leere Wannen; gibt leere Wannen und nimmt leere zurück                                                                                                                                                                              |
-| `belt`                                            | Förderband                           | —                                            | `platformer/yellow/conveyor_4x4x1_yellow`, halb gedreht; eine Kachel, 0,5 m (der Lader bringt es auf 1 × 1 m)                                                                                                                                                 |
-| `table-round`                                     | Runder Tisch                         | —                                            | `table_round_B_tablecloth_red`; `[2, 2]` Kacheln                                                                                                                                                                                                              |
-| `chair`                                           | Stuhl                                | —                                            | `chair_A`                                                                                                                                                                                                                                                     |
-| `supply-box`                                      | Vorratsbox                           | —                                            | leere `crate`; was obenauf liegt und was `A` tut, bestimmt die Welt                                                                                                                                                                                           |
-| `pizza-oven`                                      | Pizzaofen                            | —                                            | `pizza_oven`, zum Ansehen                                                                                                                                                                                                                                     |
+| Id                                                | Name                                                       | Art (`kind`)                                 | Teile                                                                                                                                                                                                                                                         |
+| ------------------------------------------------- | ---------------------------------------------------------- | -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `counter`                                         | Arbeitsplatte                                              | `top`                                        | `counter_A`                                                                                                                                                                                                                                                   |
+| `kitchen-table`                                   | Arbeitstisch (Restaurant → Arbeitsplatten, Möbel → Tische) | `top`                                        | `kitchentable_A`                                                                                                                                                                                                                                              |
+| `board`                                           | Arbeitsplatte mit Schneidebrett                            | `board`, `work: 'chop'`                      | `counter_B`, `cuttingboard` (Ablage), `knife` flach und quer                                                                                                                                                                                                  |
+| `rolling-board`                                   | Nudelbrett                                                 | `board`, `work: 'roll'`                      | `counter_A`, `rollingpin` auf 10 cm                                                                                                                                                                                                                           |
+| `crate-buns` … `crate-mushrooms`                  | zwölf Vorratskisten                                        | `crate`                                      | je eine Kiste mit Inhalt (`crate_buns`, `crate_steak`, …); `crate()` baut sie. Die Steakkiste gibt ein Steak (brät wie Schinken, auf dem Brett wird es zum Patty)                                                                                             |
+| `crate-patties`                                   | Pattykiste                                                 | `crate`, gibt `patty`                        | leere `crate`, darin vier rohe Pattys (`food_ingredient_burger_uncooked`, `sink`)                                                                                                                                                                             |
+| `crate-plates`                                    | Tellerkiste                                                | `crate`, gibt `plate`                        | leere `crate`, darin sechs `plate`, je 13° verdreht (`sink`); gibt Teller, so viele man will, und nimmt einen leeren zurück                                                                                                                                   |
+| `pizza-supply`                                    | Pizza-Vorratsbox                                           | `crate`, gibt `pizza`                        | leere `crate`, obenauf `food_pizza_pepperoni_plated`                                                                                                                                                                                                          |
+| `stove`                                           | Herdplatte mit Pfanne                                      | `stove`, `holds: 'pan'`                      | `stove_single`; die Pfanne der Sandbox-Küche (`itemModels.KITCHEN_PAN`, aus `kitchen.glb`) steht als Ding der Küche darauf, geht mit und brät darin                                                                                                           |
+| `stove-pot`                                       | Herdplatte mit Topf                                        | `stove`, `holds: 'pot'`                      | `stove_single`; der Topf `pot_A` ist kein Teil, sondern steht als Ding der Küche darauf und geht mit                                                                                                                                                          |
+| `hob`                                             | Herdplatte                                                 | `stove`                                      | `stove_single`, leer; ein Topf mit Wasser darauf kocht wie auf `stove-pot`                                                                                                                                                                                    |
+| `griddle`                                         | Sichere Kochstelle                                         | `griddle`                                    | die gebaute Kochstelle der Sandbox (`built:griddle`, `elements/builtParts` → `kitchenGriddle.GriddleKit`, ausdrücklich gewünscht); brät ohne Pfanne allein, verkohlt nie, brennt nie                                                                          |
+| `sink`                                            | Waschbecken                                                | `sink`                                       | `kitchencounter_sink` (Platte mit Becken und Hahn); füllt den Topf, den man davorhält                                                                                                                                                                         |
+| `extinguisher`                                    | Feuerlöscher                                               | `top`, `holds: 'extinguisher'`               | `counter_A`; der Löscher (`mixed-bag/fire_extinguisher`) steht als Ding der Küche darauf und geht mit                                                                                                                                                         |
+| `bin`                                             | Mülleimer                                                  | `bin`                                        | `block-bits/trashcan` auf 0,55 m                                                                                                                                                                                                                              |
+| `plate-stack`                                     | Tellerstapel                                               | `drain`, gibt `plate`, `rack`                | `counter_A`, das leere `dishrack`; die Teller (höchstens vier) zeigt die Station einzeln in den Fächern                                                                                                                                                       |
+| `bowl-stack`                                      | Schüsselstapel                                             | `drain`, gibt `bowl`                         | `counter_A`, zwei `bowl`                                                                                                                                                                                                                                      |
+| `pizzabox-stack`                                  | Kartonstapel                                               | `drain`, gibt `pizzabox`                     | `counter_A`, `pizzabox_stacked`                                                                                                                                                                                                                               |
+| `ice-stand`                                       | Eisstand                                                   | `drain`, gibt `cone`                         | `counter_A`, `icecream_cone_stacked` (0,5 m), `icecream_scoop` (0,3 m, liegend), wie die Eisecke im Laden, nach Süden; ein Vorrat: `A` gibt ein Hörnchen                                                                                                      |
+| `ice-machine`                                     | Eismaschine                                                | `icemachine`                                 | `counter_A`, obenauf `icecream_machine`; füllt die Eiswanne, die man davorhält — leer mit Vanille, danach jedes Mal die nächste Sorte (`kitchenCarry.atMachine`, `kitchenRecipes.nextTrayFill`)                                                               |
+| `ice-tray-vanilla` / `-strawberry` / `-chocolate` | Eiswanne Vanille / Erdbeere / Schoko                       | `top`, `holds: 'tray'` mit Sorte (`holdsOn`) | `counter_A`; die Wanne (`icecream_container` + Füllung) steht als Ding der Küche darauf, um 90° gedreht, eine je Platte. Man trägt sie; auf einer Platte schöpft man daraus, sie wird nie leer (`kitchenRecipes.trayScoop`); leer macht sie nur der Mülleimer |
+| `crate-trays`                                     | Kiste mit Eiswannen                                        | `crate`, gibt `tray`                         | leere `crate`, darin zwei leere Wannen; gibt leere Wannen und nimmt leere zurück                                                                                                                                                                              |
+| `belt`                                            | Förderband                                                 | —                                            | `platformer/yellow/conveyor_4x4x1_yellow`, halb gedreht; eine Kachel, 0,5 m (der Lader bringt es auf 1 × 1 m)                                                                                                                                                 |
+| `table-round`                                     | Runder Tisch                                               | —                                            | `table_round_B_tablecloth_red`; `[2, 2]` Kacheln                                                                                                                                                                                                              |
+| `chair`                                           | Stuhl                                                      | —                                            | `chair_A`                                                                                                                                                                                                                                                     |
+| `supply-box`                                      | Vorratsbox                                                 | —                                            | leere `crate`; was obenauf liegt und was `A` tut, bestimmt die Welt                                                                                                                                                                                           |
+| `pizza-oven`                                      | Pizzaofen                                                  | —                                            | `pizza_oven`, zum Ansehen                                                                                                                                                                                                                                     |
 
 **Das Band ist eine Kachel** (September 2026): _„Statt 2x1 conveyers will ich
 1x1 conveyer belts haben. In der Restaurant Test Welt und in der normalen
@@ -346,17 +346,17 @@ ihren Knoten, mal 2, je Seite auf ganze Kacheln aufgerundet — gut 10 cm
 Wassertank 4,10 m → 4). Die Maße stehen als Kommentar hinter jeder Zeile, und
 `spaceCatalog.test.ts` misst die Dateien bei jedem Lauf nach. Ein Auszug:
 
-| Teil | Maße (B × H × T) | Kacheln |
-| ---- | ---------------- | ------- |
-| Frachtkiste, Behälter | 1,0 × 1,0 (0,4) × 1,0 m | 1 × 1 |
-| Frachtstapel | 2,0 × 2,0 × 2,0 m | 2 × 2 |
-| Rover | 1,0 × 1,1 × 1,8 m | 1 × 2 |
-| Hydroponik, klein | 2,8 × 1,9 × 2,8 m | 3 × 3 |
-| Wassertank | 4,0 × 2,1 × 4,1 m | 4 × 4 |
-| Basismodul | 4,0–4,9 × 2,0 × 4,3–4,8 m | 4–5 × 5 |
-| Gelände, Hang | 4,0 × 2,0–4,0 × 4,0 m | 4 × 4 |
-| Landungsschiff | 6,0 × 2,6 × 4,6 m | 6 × 5 |
-| Tunnel schräg, lang | 5,9 × 1,2 × 5,9 m | 6 × 6 |
+| Teil                  | Maße (B × H × T)          | Kacheln |
+| --------------------- | ------------------------- | ------- |
+| Frachtkiste, Behälter | 1,0 × 1,0 (0,4) × 1,0 m   | 1 × 1   |
+| Frachtstapel          | 2,0 × 2,0 × 2,0 m         | 2 × 2   |
+| Rover                 | 1,0 × 1,1 × 1,8 m         | 1 × 2   |
+| Hydroponik, klein     | 2,8 × 1,9 × 2,8 m         | 3 × 3   |
+| Wassertank            | 4,0 × 2,1 × 4,1 m         | 4 × 4   |
+| Basismodul            | 4,0–4,9 × 2,0 × 4,3–4,8 m | 4–5 × 5 |
+| Gelände, Hang         | 4,0 × 2,0–4,0 × 4,0 m     | 4 × 4   |
+| Landungsschiff        | 6,0 × 2,6 × 4,6 m         | 6 × 5   |
+| Tunnel schräg, lang   | 5,9 × 1,2 × 5,9 m         | 6 × 6   |
 
 Alles sperrt seine ganze Grundfläche und hat keinen Zweck (`kind: null`). Der
 Test der Füße (`elementFeet.test.ts`) stellt deshalb jedes Element auf einen
@@ -443,7 +443,6 @@ Beginn zeigt er `GameElement.hologram`, das Küken `mixed-bag/chicken_plushie_A.
 **Die Ecken bleiben frei** (`openCorners`): gesperrt ist ein Kreuz aus zwei
 Kästen (`elementPlace.spotSolidBoxes`, `SolidBlock.more`), die vier Eckzellen
 nicht. Gewünscht: _„die ecken können dabei gemacht werden als kein obstacle."_
-
 
 ### Stadt: Straßen, Plätze und Häuser aus _City Builder Bits_
 
@@ -566,15 +565,15 @@ Straßen, Plätze & Parks, Häuser, Straßenmöbel, Autos, Grün und Alles, Ids
   sperren nur ihren Mast (eine Zelle), Autos zwei mal vier Kacheln, die
   Stadtbäume (4 m Krone) nur ihren Stamm.
 
-| Teil | Maße (B × H × T) | Kacheln |
-| ---- | ---------------- | ------- |
-| Straße (6 m Fahrbahn, 2 × 3 m Gehweg), Platz, Park | 12 × 0,16 × 12 m | 12 × 12 |
-| Kurze Gerade (nur beim Ziehen) | 12 × 0,16 × 1–11 m | 12 × 1–11 |
-| Garten, Hinterhof | 12 × 0,1 × 6 m | 12 × 6 |
-| Haus A/B (2 Etagen) | 4,8–6,4 × 6,6 × 5,2–5,8 m | 5–7 × 6 |
-| Haus C/D/G/H (hoch) | 4,8–8,0 × 11,9–12,2 × 5,2–5,8 m | 5–8 × 6 |
-| Laterne / Ampel mit Arm | 1,0 × 3,8 × 0,3 m | 1 × 1 |
-| Auto | 1,7 × 1,4 × 3,8 m | 2 × 4 |
+| Teil                                               | Maße (B × H × T)                | Kacheln   |
+| -------------------------------------------------- | ------------------------------- | --------- |
+| Straße (6 m Fahrbahn, 2 × 3 m Gehweg), Platz, Park | 12 × 0,16 × 12 m                | 12 × 12   |
+| Kurze Gerade (nur beim Ziehen)                     | 12 × 0,16 × 1–11 m              | 12 × 1–11 |
+| Garten, Hinterhof                                  | 12 × 0,1 × 6 m                  | 12 × 6    |
+| Haus A/B (2 Etagen)                                | 4,8–6,4 × 6,6 × 5,2–5,8 m       | 5–7 × 6   |
+| Haus C/D/G/H (hoch)                                | 4,8–8,0 × 11,9–12,2 × 5,2–5,8 m | 5–8 × 6   |
+| Laterne / Ampel mit Arm                            | 1,0 × 3,8 × 0,3 m               | 1 × 1     |
+| Auto                                               | 1,7 × 1,4 × 3,8 m               | 2 × 4     |
 
 ### Möbel: Tische als Ablage, Kleinkram obenauf, Teppiche als Boden
 
@@ -590,7 +589,7 @@ gut es als Flag bei solchen Objekten zu speichern […])."_
 Die Elemente stehen in `elements/furnitureCatalog.ts`, im Katalog als Bereich
 **Möbel** gleich nach dem Haus (`FURNITURE_BITS_FOLDER`): Sitzen, Tische,
 Betten, Schränke, Lampen, Schreibtisch & Technik, Kleinkram, Pflanzen,
-Teppiche, Alles — 62 der 74 Dateien aus _Furniture Bits_, Ids `furniture-…`.
+Teppiche, **Küche & Bad**, Alles — 62 der 74 Dateien aus _Furniture Bits_, Ids `furniture-…`.
 **Es fehlen die zwölf, die an eine Wand gehören** (Bilderrahmen groß, mittel,
 klein; die Wandregale): Ihr Ursprung sitzt in der Mitte, und an Wände hängt
 der Katalog noch nichts. **Maßstab des Regals** (0,5): Das Paket ist im Maß
@@ -598,13 +597,21 @@ der Restaurant-Möbel gebaut, Schreibtisch, Tisch und Arbeitsplatte sind gleich
 hoch (0,5 m). Die Kacheln sind gemessen (Kommentar hinter jeder Zeile); was
 höchstens 0,6 m im Quadrat misst, steht auf einer Zelle.
 
+**Küche & Bad** (Dezember 2026, für [Unser Haus](zuhause.md)): neun Elemente
+aus Regal-Teilen (Wandschrank, Ofen, Schüssel des Restaurants, Würfel und
+Säule des Prototyp-Pakets), in `elements/homeCatalog.ts`, Ids `home-…`.
+Neu dafür am `ElementPart`: **`tint`** (Farbe), `finish` (matt bis Spiegel,
+Glas), `contrast` (wie viel Atlas-Helligkeit bleibt) und `glow`
+(Eigenleuchten statt Lampe) — umgefärbt in `shared/recolor.ts`, Material
+gemerkt je Aussehen und Farbe, damit es gebündelt bleibt.
+
 **Drei Merkmale am Element** (`GameElement`), je eines je Wunsch:
 
-| Merkmal | Was es heißt | Wer es hat |
-| ------- | ------------ | ---------- |
-| `shelf` — **Ablage** | Darauf stellt man ab, was ablegbar ist | die Tische, Schreibtische und Kommoden ohne Deko, die Arbeitsplatte (`counter`), der runde Tisch |
-| `rests` — **ablegbar** | Passt auf eine Ablage; fällt es dort hin, steht es obenauf, sonst auf dem Boden | der Computer, Spielkonsole, Stiftebecher, Tisch- und Schreibtischlampen, Becher, Tassen, Bücher, Bilderrahmen zum Hinstellen, Kissen, Kakteen |
-| `floor` — **Bodenbelag** | Liegt flach, sperrt nichts (`solid: [0, 0]`), darauf stellt man, was man will | die sechs Teppiche |
+| Merkmal                  | Was es heißt                                                                    | Wer es hat                                                                                                                                    |
+| ------------------------ | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| `shelf` — **Ablage**     | Darauf stellt man ab, was ablegbar ist                                          | die Tische, Schreibtische und Kommoden ohne Deko, die Arbeitsplatte (`counter`), der runde Tisch                                              |
+| `rests` — **ablegbar**   | Passt auf eine Ablage; fällt es dort hin, steht es obenauf, sonst auf dem Boden | der Computer, Spielkonsole, Stiftebecher, Tisch- und Schreibtischlampen, Becher, Tassen, Bücher, Bilderrahmen zum Hinstellen, Kissen, Kakteen |
+| `floor` — **Bodenbelag** | Liegt flach, sperrt nichts (`solid: [0, 0]`), darauf stellt man, was man will   | die sechs Teppiche                                                                                                                            |
 
 **Der Computer** (`furnitureCatalog.computer`) ersetzt Monitor, Tastatur, Maus
 und Mauspad als einzelne Teile — gewünscht: _„Bitte Monitor, Maus und Tastatur,
@@ -1579,27 +1586,27 @@ eigenen Zellen (`HauntingWorld.cellBlocked`, `map/stationCells.ts`).
 
 ## Was wo liegt
 
-| Datei                                 | Was darin steht                                                                                                                                                                                                                        |
-| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `worlds/elements/elementCatalog.ts`   | **Rein**: `GameElement`, `ElementPart`, `ELEMENTS`, `piece`, `crate`, `elementById`/`hasElement`, `FURNITURE_CATALOGUE`/`FURNITURE_FOLDERS`. Kein three.js, kein Laden                                                                 |
-| `worlds/elements/furnitureCatalog.ts` | **Rein**: der Ordner _Möbel_ — `FURNITURE_BITS_ELEMENTS`, `FURNITURE_BITS_FOLDER`; Tische als Ablage (`shelf`, `kind: 'top'`), Kleinkram ablegbar (`rests`), Teppiche als Boden (`floor`) |
-| `worlds/elements/spaceCatalog.ts`     | **Rein**: der Ordner _Weltraum_ — `SPACE_ELEMENTS`, `SPACE_CATALOGUE`, `SPACE_FOLDER`, `SPACE_SCALE` (2 m je Einheit der Quelle); die Kacheln gemessen, `spaceCatalog.test.ts` misst nach |
+| Datei                                 | Was darin steht                                                                                                                                                                                                                              |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `worlds/elements/elementCatalog.ts`   | **Rein**: `GameElement`, `ElementPart`, `ELEMENTS`, `piece`, `crate`, `elementById`/`hasElement`, `FURNITURE_CATALOGUE`/`FURNITURE_FOLDERS`. Kein three.js, kein Laden                                                                       |
+| `worlds/elements/furnitureCatalog.ts` | **Rein**: der Ordner _Möbel_ — `FURNITURE_BITS_ELEMENTS`, `FURNITURE_BITS_FOLDER`; Tische als Ablage (`shelf`, `kind: 'top'`), Kleinkram ablegbar (`rests`), Teppiche als Boden (`floor`)                                                    |
+| `worlds/elements/spaceCatalog.ts`     | **Rein**: der Ordner _Weltraum_ — `SPACE_ELEMENTS`, `SPACE_CATALOGUE`, `SPACE_FOLDER`, `SPACE_SCALE` (2 m je Einheit der Quelle); die Kacheln gemessen, `spaceCatalog.test.ts` misst nach                                                    |
 | `worlds/elements/cityCatalog.ts`      | **Rein**: der Ordner _Stadt_ — `CITY_ELEMENTS`, `CITY_CATALOGUE`, `CITY_FOLDER`, `CITY_SCALE` (4 m je Einheit der Quelle), `CITY_BLOCK` (12 × 12 Kacheln: 6 m Fahrbahn, je 3 m Gehweg); Straßen und Plätze als Boden mit Laternen und Ampeln |
-| `worlds/elements/natureCatalog.ts`    | **Rein**: der Ordner _Natur_ — `NATURE_ELEMENTS`, `NATURE_FOLDER`; die sieben anderen Farben von _Forest Nature_ als `NATURE_COLORS`, `NATURE_COLOR_ELEMENTS`, `NATURE_COLOR_FOLDER` |
-| `worlds/elements/tavernCatalog.ts`    | **Rein**: der Ordner _Taverne_ aus _Dungeon_ — `TAVERN_ELEMENTS`, `TAVERN_FOLDER` |
-| `worlds/elements/halloweenCatalog.ts` | **Rein**: der Ordner _Halloween_ aus _Halloween Bits_ — `HALLOWEEN_ELEMENTS`, `HALLOWEEN_FOLDER`; Zäune und Tore als Wände (`HALLOWEEN_FENCES`, `HALLOWEEN_GATES`, `HALLOWEEN_FENCE_LABELS`) |
-| `worlds/elements/holidayCatalog.ts`   | **Rein**: der Ordner _Weihnachten_ aus _Holiday Bits_ — `HOLIDAY_ELEMENTS`, `HOLIDAY_FOLDER`; Eisenbahn und Geschenkehaufen als ein Stück |
-| `worlds/elements/elementPlace.ts`     | **Rein**: `ElementSpot`, `Face`, `faceYaw`, `spotSize`/`spotCentre`/`spotCells`/`spotFront`, `rotateOffset`, `overlaps`                                                                                                                |
-| `worlds/elements/elementView.ts`      | `ElementHost`, `placeElement`, `PlacedElement` (Anker, Ablage, Zellen, Kasten), `FALLBACK_TOP`                                                                                                                                         |
-| `worlds/elements/elementFacts.ts`     | **Rein**: der Steckbrief hinter dem ⓘ im Möbelkatalog — `elementFacts`, `footprintRows` (die Belegung aus `■`), `partPlace` (wo ein Teil sitzt)                                                                                        |
-| `worlds/elements/stationLayer.ts`     | `stationKind`, `elementStations`, `slotStates` (**rein**), `StationLayer`, `StationHost`, `StationOverride`: was `A` an einem hingestellten Element tut                                                                                |
-| `worlds/elements/furnish.ts`          | `furnish`: Stellen hinstellen und jedes Element mit Stationsart zur Station machen — der eine Weg für jede Welt                                                                                                                        |
-| `worlds/elements/dishView.ts`         | `KaykitDishView` (ein Gericht als Bild aus dem Regal), `dishLayout` (**rein**: wie hoch jedes Stück auf Teller, in Schüssel und Karton liegt)                                                                                          |
-| `worlds/elements/itemModels.ts`       | **Rein**: `ITEM_MODELS` (je `KitchenItem` ein Pfad im Regal), `IN_BOWL`, `BUN_BOTTOM`/`BUN_TOP`, `itemModel`, `dishModels`                                                                                                             |
-| `worlds/elements/*.test.ts`           | Alles liegt im Regal, Körper hoch genug, Stapeln geht nur auf Früheres, Zellen je Kachel, Drehung wie three.js, Sperre vor dem Laden, jedes Element aus vier Richtungen unbetretbar (`elementFeet`), jede Küche kocht (`elementFlows`) |
-| `worlds/grid/GridWorld.ts`            | `blockedCells`, `blockFootprint`/`unblockFootprint`, `blockSolid`/`unblockSolid`, `SOLID_BLOCK_HEIGHT` = 1,4; `cellTaken` fragt die Menge mit                                                                                          |
-| `worlds/grid/blockFootprint.test.ts`  | Eine Kachel sperrt genau vier Zellen, kein 2 × 2-Block kommt hinein, ein Tisch sperrt sechzehn                                                                                                                                         |
-| `worlds/test/zones/kitchenRecipes.ts` | Die Zutaten (`KitchenItem`) und ihre Tabellen                                                                                                                                                                                          |
-| `worlds/test/zones/kitchenCarry.ts`   | Die Stationsarten (`StationKind`) und was `A` an ihnen tut (`kitchenDeed`)                                                                                                                                                             |
-| `worlds/plateup/plateUpStations.ts`   | Der Zustand einer Station: was darauf liegt, die Uhr, der Vorrat eines Stapels (`stock`, `stackGives`), die Hitze (`burnStage`)                                                                                                        |
-| `public/models/kaykit/index.json`     | Das Modellregal, der Katalog der Rohmodelle ([Das Modellregal](./assetregal.md))                                                                                                                                                       |
+| `worlds/elements/natureCatalog.ts`    | **Rein**: der Ordner _Natur_ — `NATURE_ELEMENTS`, `NATURE_FOLDER`; die sieben anderen Farben von _Forest Nature_ als `NATURE_COLORS`, `NATURE_COLOR_ELEMENTS`, `NATURE_COLOR_FOLDER`                                                         |
+| `worlds/elements/tavernCatalog.ts`    | **Rein**: der Ordner _Taverne_ aus _Dungeon_ — `TAVERN_ELEMENTS`, `TAVERN_FOLDER`                                                                                                                                                            |
+| `worlds/elements/halloweenCatalog.ts` | **Rein**: der Ordner _Halloween_ aus _Halloween Bits_ — `HALLOWEEN_ELEMENTS`, `HALLOWEEN_FOLDER`; Zäune und Tore als Wände (`HALLOWEEN_FENCES`, `HALLOWEEN_GATES`, `HALLOWEEN_FENCE_LABELS`)                                                 |
+| `worlds/elements/holidayCatalog.ts`   | **Rein**: der Ordner _Weihnachten_ aus _Holiday Bits_ — `HOLIDAY_ELEMENTS`, `HOLIDAY_FOLDER`; Eisenbahn und Geschenkehaufen als ein Stück                                                                                                    |
+| `worlds/elements/elementPlace.ts`     | **Rein**: `ElementSpot`, `Face`, `faceYaw`, `spotSize`/`spotCentre`/`spotCells`/`spotFront`, `rotateOffset`, `overlaps`                                                                                                                      |
+| `worlds/elements/elementView.ts`      | `ElementHost`, `placeElement`, `PlacedElement` (Anker, Ablage, Zellen, Kasten), `FALLBACK_TOP`                                                                                                                                               |
+| `worlds/elements/elementFacts.ts`     | **Rein**: der Steckbrief hinter dem ⓘ im Möbelkatalog — `elementFacts`, `footprintRows` (die Belegung aus `■`), `partPlace` (wo ein Teil sitzt)                                                                                              |
+| `worlds/elements/stationLayer.ts`     | `stationKind`, `elementStations`, `slotStates` (**rein**), `StationLayer`, `StationHost`, `StationOverride`: was `A` an einem hingestellten Element tut                                                                                      |
+| `worlds/elements/furnish.ts`          | `furnish`: Stellen hinstellen und jedes Element mit Stationsart zur Station machen — der eine Weg für jede Welt                                                                                                                              |
+| `worlds/elements/dishView.ts`         | `KaykitDishView` (ein Gericht als Bild aus dem Regal), `dishLayout` (**rein**: wie hoch jedes Stück auf Teller, in Schüssel und Karton liegt)                                                                                                |
+| `worlds/elements/itemModels.ts`       | **Rein**: `ITEM_MODELS` (je `KitchenItem` ein Pfad im Regal), `IN_BOWL`, `BUN_BOTTOM`/`BUN_TOP`, `itemModel`, `dishModels`                                                                                                                   |
+| `worlds/elements/*.test.ts`           | Alles liegt im Regal, Körper hoch genug, Stapeln geht nur auf Früheres, Zellen je Kachel, Drehung wie three.js, Sperre vor dem Laden, jedes Element aus vier Richtungen unbetretbar (`elementFeet`), jede Küche kocht (`elementFlows`)       |
+| `worlds/grid/GridWorld.ts`            | `blockedCells`, `blockFootprint`/`unblockFootprint`, `blockSolid`/`unblockSolid`, `SOLID_BLOCK_HEIGHT` = 1,4; `cellTaken` fragt die Menge mit                                                                                                |
+| `worlds/grid/blockFootprint.test.ts`  | Eine Kachel sperrt genau vier Zellen, kein 2 × 2-Block kommt hinein, ein Tisch sperrt sechzehn                                                                                                                                               |
+| `worlds/test/zones/kitchenRecipes.ts` | Die Zutaten (`KitchenItem`) und ihre Tabellen                                                                                                                                                                                                |
+| `worlds/test/zones/kitchenCarry.ts`   | Die Stationsarten (`StationKind`) und was `A` an ihnen tut (`kitchenDeed`)                                                                                                                                                                   |
+| `worlds/plateup/plateUpStations.ts`   | Der Zustand einer Station: was darauf liegt, die Uhr, der Vorrat eines Stapels (`stock`, `stackGives`), die Hitze (`burnStage`)                                                                                                              |
+| `public/models/kaykit/index.json`     | Das Modellregal, der Katalog der Rohmodelle ([Das Modellregal](./assetregal.md))                                                                                                                                                             |

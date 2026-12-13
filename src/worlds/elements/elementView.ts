@@ -5,6 +5,7 @@ import { DETAIL_OVERLAY } from '../../ui/previewGrid';
 import { CELL as CELL_SIZE } from '../nav/cellGrid';
 import type { KitchenItem } from '../test/zones/kitchenRecipes';
 import { paintWallpaper } from '../house/wallpaperSkin';
+import { tintModel } from '../shared/recolor';
 import { builtPart, isBuiltPart } from './builtParts';
 import { elementLit, type ElementPart, type GameElement } from './elementCatalog';
 import {
@@ -252,6 +253,7 @@ export async function placeElement(host: ElementHost, spot: ElementSpot): Promis
       return;
     }
     if (part.wallpaper) paintWallpaper(model, part.wallpaper);
+    if (part.tint !== undefined) tintModel(model, part.tint, part.finish, part.contrast, part.glow);
     const one = part.pose
       ? layPosed(model, part, yaw, centre.x + sx, centre.z + sz, ground)
       : part.inside
@@ -291,7 +293,8 @@ function plainFloor(part: ElementPart): boolean {
     part.tilt === undefined &&
     part.size === undefined &&
     part.pose === undefined &&
-    part.node === undefined
+    part.node === undefined &&
+    part.tint === undefined
   );
 }
 

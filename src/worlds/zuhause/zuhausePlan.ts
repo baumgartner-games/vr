@@ -157,22 +157,21 @@ function inside(
 
 /**
  * **Die Einrichtung** — alles Spielelemente aus dem Katalog, an ihren Stellen
- * im Grundriss. Was das Regal nicht hat (Badewanne, Dusche, Toilette,
- * Waschmaschine, Dunstabzug), fehlt. Wo ein Möbel mit seinen gesperrten
+ * im Grundriss. Küche und Bad sind aus Teilen des Regals zusammengesetzt und
+ * umgefärbt (`homeCatalog.ts`); eine Waschmaschine fehlt noch. Wo ein Möbel mit seinen gesperrten
  * Kacheln eine Tür zustellen würde, fehlt es ebenfalls (Garderobe im Flur,
  * Waschbecken vorn im WC, Schrank neben der Tür ins Kinderzimmer).
  */
 const FURNITURE: readonly ElementSpot[] = [
-  // Küche an der Trennwand: Kochfeld, Arbeitsplatte, Spüle, Arbeitsplatte.
-  inside('kueche-kochfeld', 'hob', 0.6, 6.48, 'N'),
-  inside('kueche-1', 'counter', 1.6, 6.48, 'N'),
-  inside('kueche-spuele', 'sink', 2.6, 6.48, 'N'),
-  inside('kueche-2', 'counter', 3.58, 6.48, 'N'),
-  // Hochschrank an der Wand zum Treppenhaus.
-  inside('kueche-hochschrank', 'fridge', 3.78, 5.55, 'W'),
-  // Kochinsel.
-  inside('insel-1', 'counter', 1.05, 4.66, 'S'),
-  inside('insel-2', 'counter', 2.05, 4.66, 'S'),
+  // Küche wie im Entwurf: Zeile an der Trennwand mit Ober- und Unterschränken,
+  // Spüle in der Mitte; Hochschränke mit Backofen an der Wand zum
+  // Treppenhaus; die Kochinsel mit Haube davor (`homeCatalog.ts`).
+  inside('kueche-1', 'home-kitchen-base', 0.55, 6.28, 'N'),
+  inside('kueche-spuele', 'home-kitchen-sink', 1.55, 6.28, 'N'),
+  inside('kueche-2', 'home-kitchen-base', 2.55, 6.28, 'N'),
+  inside('kueche-hochschrank', 'home-kitchen-tall', 3.58, 6.28, 'W'),
+  inside('kueche-backofen', 'home-kitchen-oven', 3.58, 5.28, 'W'),
+  inside('kochinsel', 'home-kitchen-island', 1.8, 4.35, 'S'),
   // Esstisch für sechs, längs zum Garten.
   inside('esstisch', 'furniture-table-medium-long', 1.53, 1.36, 'E'),
   inside('stuhl-1', 'furniture-chair-a-wood', 0.75, 0.71, 'E'),
@@ -193,7 +192,7 @@ const FURNITURE: readonly ElementSpot[] = [
   // HWR und WC.
   inside('hwr-becken', 'sink', 8.3, 5.0, 'S'),
   inside('hwr-schrank', 'furniture-cabinet-medium', 7.2, 6.3, 'N'),
-  inside('wc-becken', 'sink', 9.63, 6.4, 'N'),
+  inside('wc', 'home-toilet', 9.6, 6.28, 'N'),
   // Obergeschoss: Eltern.
   inside('eltern-bett', 'furniture-bed-double-b', 1.07, 4.93, 'E', 1),
   inside('eltern-schrank-1', 'furniture-cabinet-medium-decorated', 3.7, 5.0, 'W', 1),
@@ -208,9 +207,13 @@ const FURNITURE: readonly ElementSpot[] = [
   inside('kind-stuhl', 'furniture-chair-desk-a', 6.9, 1.15, 'N', 1),
   inside('kind-schrank', 'furniture-cabinet-medium', 7.6, 2.6, 'N', 1),
   inside('kind-teppich', 'furniture-rug-oval-a', 8.3, 1.6, 'S', 1),
-  // Bad: Waschtisch vor der Vorwand.
-  inside('bad-becken', 'sink', 8.34, 5.2, 'N', 1),
-  inside('bad-teppich', 'furniture-rug-rectangle-a', 8.3, 4.2, 'S', 1),
+  // Bad wie im Foto: Doppelwaschtisch vor der Vorwand mit Spiegel, dahinter
+  // die bodengleiche Dusche, die Wanne frei unter dem Fenster, das WC in der
+  // Nische.
+  inside('bad-waschtisch', 'home-washstand', 8.37, 5.15, 'N', 1),
+  inside('bad-wanne', 'home-bathtub', 9.62, 4.3, 'W', 1),
+  inside('bad-dusche', 'home-shower', 7.62, 6.28, 'N', 1),
+  inside('bad-wc', 'home-toilet', 9.45, 6.28, 'N', 1),
 ];
 
 /** Obstbäume im Garten (2 × 2 Kacheln, nur der Stamm sperrt). */
