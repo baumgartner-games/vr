@@ -78,6 +78,12 @@ interface Placed {
   cell: string;
   /** Die Knoten, deren Matrizen gerade stillgelegt sind (`freeze`). */
   frozen: THREE.Object3D[];
+  /**
+   * **Die Hüllen, unter denen nur Gebündeltes hängt** (`coversOf`) — sie
+   * werden statt jedes einzelnen Netzes ausgeblendet, solange das Stück im
+   * Bündel steht.
+   */
+  covers: THREE.Object3D[];
 }
 
 const ZERO = new THREE.Matrix4().makeScale(0, 0, 0);
@@ -381,6 +387,7 @@ export class ModelBatch {
         stale: false,
         cell,
         frozen: [],
+        covers: [],
       };
       this.placed.set(item, placed);
       this.fresh.add(placed);
@@ -427,6 +434,7 @@ export class ModelBatch {
       this.group.add(mesh);
       this.bundles.push(bundle);
     }
+    for (const one of this.fresh) if (one.sources.length) one.covers = coversOf(one);
     this.order = [...this.placed.values()];
     this.members = [...items];
     this.lookCursor = 0;
@@ -447,6 +455,7 @@ export class ModelBatch {
     for (const bundle of this.bundles) bundle.mesh.visible = false;
     for (const one of this.placed.values()) {
       for (const source of one.sources) source.mesh.visible = true;
+      for (const cover of one.covers) cover.visible = true;
       one.loose = false;
       thaw(one);
     }
@@ -463,6 +472,7 @@ export class ModelBatch {
       one.loose = wanted;
       if (wanted) thaw(one);
       else freeze(one);
+      for (const cover of one.covers) cover.visible = wanted;
       for (const source of one.sources) {
         source.mesh.visible = wanted;
         const bundle = source.bundle.mesh;
@@ -491,9 +501,45 @@ function disposeBundle(bundle: Bundle): void {
 /** Ein Stück aus dem Bündel nehmen: es steht wieder einzeln und darf sich rühren. */
 function unbatch(one: Placed): void {
   for (const source of one.sources) source.mesh.visible = true;
+  for (const cover of one.covers) cover.visible = true;
+  one.covers.length = 0;
   one.sources.length = 0;
   one.loose = false;
   thaw(one);
+}
+
+/**
+ * **Die obersten Knoten eines Stücks, unter denen nichts als Gebündeltes
+ * hängt.** Ein Stück im Bündel zeichnet nichts selbst, und doch stieg das
+ * Aussieben vor jedem Bild (`_projectObject`) durch seine ganze Hülle: Eine
+ * Wand aus dem Regal ist fünf Knoten tief, und die Station steht aus über 300
+ * davon. Gemessen in der Brille (Quest 3, Haunting vor dem ersten Schrank):
+ * 2 500 sichtbare Knoten je Bild, 1 263 davon leere Hüllen von Wänden im
+ * Bündel. Ausgeblendet wird die Hülle unter dem Stück, nie das Stück selbst —
+ * dessen Sichtbarkeit fragt `showBatch` als „steht einzeln" ab. Was neben den
+ * Netzen im Bündel noch etwas zeigt (ein Saum, ein Licht, ein Sonderfall),
+ * bleibt stehen, samt allem darüber.
+ */
+function coversOf(one: Placed): THREE.Object3D[] {
+  const batched = new Set<THREE.Object3D>(one.sources.map((source) => source.mesh));
+  const out: THREE.Object3D[] = [];
+  // `true`, wenn unter `node` etwas Sichtbares hängt, das nicht im Bündel steht.
+  const showsOwn = (node: THREE.Object3D): boolean => {
+    if (!node.visible) return false;
+    if (batched.has(node)) return node.children.some(showsOwn);
+    const shows = node as THREE.Mesh & THREE.Light & THREE.Line & THREE.Points & THREE.Sprite;
+    if (shows.isMesh || shows.isLight || shows.isLine || shows.isPoints || shows.isSprite) return true;
+    return node.children.some(showsOwn);
+  };
+  const visit = (node: THREE.Object3D): void => {
+    for (const child of node.children) {
+      if (!child.visible) continue;
+      if (!showsOwn(child)) out.push(child);
+      else visit(child);
+    }
+  };
+  visit(one.item.object);
+  return out;
 }
 
 /**

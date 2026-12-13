@@ -585,6 +585,15 @@ export class App {
     };
     // One reset per complete frame, so diagnostics include mirrors and portals.
     this.renderer.info.autoReset = false;
+    // **Die Szene selbst steht still.** Mit `matrixAutoUpdate` setzt three in
+    // `scene.updateMatrixWorld()` vor jedem Bild `matrixWorldNeedsUpdate` an
+    // der Wurzel, und das heißt `force` für den ganzen Baum: Jede Weltmatrix
+    // wird neu multipliziert, auch unter `holdStill` und in jedem Stück im
+    // Bündel (`modelBatch.skipFrozen` steigt bei `force` doch hinab). Gemessen
+    // in der Brille (Quest 3, Haunting vor dem ersten Schrank) waren das rund
+    // 2 500 Knoten je Bild. Was sich bewegt, trägt sein eigenes
+    // `matrixAutoUpdate` und rechnet sich und alles darunter weiter selbst.
+    this.scene.matrixAutoUpdate = false;
     this.rig = new PlayerRig(this.renderer, this.camera);
     this.scene.add(this.rig);
 

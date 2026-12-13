@@ -85,6 +85,8 @@ Vorgehen für das nächste Mal. Die Einzelheiten je Runde stehen in
 | --- | --- | --- |
 | Matrizenlauf überspringt Unsichtbares | `showRoom.skipHiddenMatrices` an der Weltwurzel | 3,4 → 1,5 ms |
 | Stilles für immer einfrieren | `showRoom.freezeTree`, `holdStill`; `modelBatch.freeze/skipFrozen`; `GridWorld.freezeBatched` | |
+| Die Szene selbst steht still | `App`: `scene.matrixAutoUpdate = false` — vorher erzwang die Wurzel jedes Bild `force` für alle rund 2 500 sichtbaren Knoten, `holdStill` und `skipFrozen` wirkten darunter nicht | Matrizenlauf 0,37 → 0,19 ms (Mac, `perf:haunting`) |
+| Leere Hüllen im Bündel ausblenden | `modelBatch.coversOf`: unter einem Stück im Bündel wird ausgeblendet, was nur Gebündeltes trägt | sichtbare Knoten 2 316 → 1 358 (Haunting vor dem ersten Schrank) |
 | Schlafendes anhalten | `showRoom.pauseMatrices`, `CommandBots.setAwake`, `Npc.asleep` | |
 | Brillen-Kopf einmal je Bild | `PlayerRig.updateXrHead` | fast 1 ms |
 | Teure Fragen einmal je Bild | `HauntingWorld.perTick` (Karte, Ziele) | |
