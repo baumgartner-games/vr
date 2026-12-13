@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { playTone } from '../../core/Audio';
 import type { Npc } from '../npc/Npc';
 import { turnToward, wrapAngle, yawTo } from '../npc/npcBrain';
-import type { TilePoint, Team } from './wuestenhofMap';
+import { STOREY, type TilePoint, type Team } from './orbitwerkMap';
 import {
   BOT_DAMAGE,
   SHOT_HEARD,
@@ -126,7 +126,8 @@ export class ShooterBots {
       npc,
       team,
       name,
-      goal: goal ? new THREE.Vector3(goal.x + 0.5, 0, goal.z + 0.5) : null,
+      // Auf seiner Etage: Ein Posten auf der Galerie liegt eine Etage höher.
+      goal: goal ? new THREE.Vector3(goal.x + 0.5, (goal.level ?? 0) * STOREY, goal.z + 0.5) : null,
       reach: 0.8,
       target: null,
       lastSeen: null,
@@ -190,7 +191,7 @@ export class ShooterBots {
         const off = Math.abs(wrapAngle(yawTo(at, to) - bot.npc.heading));
         if (off > SIGHT_CONE / 2) return;
       }
-      // Vom Auge zur Brust — mit Höhe, damit der Steg über die Dächer sieht.
+      // Vom Auge zur Brust — mit Höhe, damit die Galerie über die Kisten sieht.
       if (!canSee(grid, { x: at.x, y: at.y + EYE, z: at.z }, { x: to.x, y: to.y + 1.2, z: to.z }))
         return;
       best = target;
