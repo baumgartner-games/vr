@@ -89,6 +89,7 @@ Vorgehen für das nächste Mal. Die Einzelheiten je Runde stehen in
 | Leere Hüllen im Bündel ausblenden | `modelBatch.coversOf`: unter einem Stück im Bündel wird ausgeblendet, was nur Gebündeltes trägt | sichtbare Knoten 2 316 → 1 358 (Haunting vor dem ersten Schrank) |
 | Portal-Geister ruhen ohne offenes Paar | `PortalWorld.updateGhosts`: ohne ein offenes Portalpaar wird nichts angemeldet (vorher jedes Bild alle Körper samt Schlüssel-String) | gut 0,2 ms (Quest-Profil, Haunting) |
 | Ausgeblendetes unter dem Rig rechnet nicht | `core/restWhileHidden` an den Bildschirm-Werkzeugen (`ShipExperience.buildTorch`) und an Kopf und Rumpf des Kochs (`AvatarBody`); `NpcBody.seatFigure` rechnet nur die Kette vom Becken | Matrizen je Bild 2 104 → 1 558 (simulierte Brille) |
+| Shader vorab, auch im Multiview | `core/warmHidden` (in `HauntingWorld.warmShaders`): alles Ausgeblendete kurz aufdecken, Lichtsatz einfrieren, `compileAsync`; `appRenderer.stableBufferNames`: Uniform-Puffer heißen nach ihren Daten | längstes Bild beim Laufen 2 300 → 75 ms, im Bild übersetzt 200+ → 0 (Quest) |
 | Schlafendes anhalten | `showRoom.pauseMatrices`, `CommandBots.setAwake`, `Npc.asleep` | |
 | Brillen-Kopf einmal je Bild | `PlayerRig.updateXrHead` | fast 1 ms |
 | Teure Fragen einmal je Bild | `HauntingWorld.perTick` (Karte, Ziele) | |
@@ -181,6 +182,18 @@ Speicher und Auflösungswechsel, ist aber ein großer Umbau).
    seine neue Zahl bitten.
 
 ## Fallen, in die schon jemand getreten ist
+
+- **Ruckeln beim Laufen ist fast immer Übersetzen.** Der Mittelwert sagt
+  dazu nichts (70 fps), das längste Bild alles (2,3 s). Messen mit
+  simuliertem Stick in der Brille (`XRInput.update` umwickeln und
+  `thumbstick` setzen) und Bildabständen aus `session.requestAnimationFrame`;
+  `backend.createRenderPipeline` umwickeln zeigt, was im Bild übersetzt wird.
+  Drei Ursachen waren es im Multiview (Dezember 2026): `compileAsync` sieht
+  nur Sichtbares im Blickfeld, der Lichtsatz der Szene ist beim Übersetzen im
+  Hintergrund schon wieder ein anderer (`setLights` merkt sich das Array, keine
+  Kopie), und three benennt Uniform-Puffer nach der Knotennummer, sodass jeder
+  Lichtwechsel neuen Shader-Text ergab. Jede Änderung der **Lichtzahl**
+  (Lampe `visible` an/aus) baut alle beleuchteten Materialien neu.
 
 - **Die Brille wird warm, und dann sinkt alles.** Vier Läufe von 45 s
   hintereinander (Dezember 2026, Haunting, Multiview) fielen von 67 auf

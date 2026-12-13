@@ -4,6 +4,7 @@ import { cellKey } from '../nav/cellGrid';
 import { stationFixtureCells } from './map/stationCells';
 import { NavigationOverlay } from './navigationOverlay';
 import * as THREE from 'three';
+import { warmHidden } from '../../core/warmHidden';
 import { ProgramHold } from '../../core/programHold';
 import { FurnishedWorld } from '../grid/FurnishedWorld';
 import { PLAN_DOOR_H, PLAN_WALL_H, PLAN_WALL_T } from '../editor/levelPlan';
@@ -3007,12 +3008,15 @@ export class HauntingWorld extends FurnishedWorld {
     // erste Zeichnen auf sie. `compileAsync` wäre dasselbe mit einem
     // Versprechen hinterher — und das warf an Stoffen ohne Programm
     // (`currentProgram` leer) einen Fehler in einen Zeitgeber.
-    ctx.renderer.compile(ctx.scene, ctx.camera);
+    // **Im Multiview-Renderer** sieht `compile` nur, was sichtbar im Bild
+    // steht — und das ist längst übersetzt. `warmHidden` deckt dafür kurz
+    // alles Ausgeblendete auf (die Räume hinter den Wänden, ihre Möbel).
+    warmHidden(ctx.renderer, ctx.scene, ctx.camera);
     // Und dasselbe mit den Deckenlampen der Zentrale im anderen Zustand
     // (`applyLights`): Wer zum ersten Mal hinaus- oder hineingeht, soll nicht
     // auf neue Programme warten.
     for (const light of this.commandLights) light.visible = !light.visible;
-    ctx.renderer.compile(ctx.scene, ctx.camera);
+    warmHidden(ctx.renderer, ctx.scene, ctx.camera);
     for (const light of this.commandLights) light.visible = !light.visible;
     this.programs.release();
   }

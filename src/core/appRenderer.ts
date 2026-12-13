@@ -58,6 +58,7 @@ export function createRenderer(
     });
     hideUnported(webgpu, renderer);
     inlineOutput(webgpu, renderer);
+    stableBufferNames(webgpu);
     void renderer.init().then(() => patchMultiview(renderer.backend));
     return renderer as unknown as THREE.WebGLRenderer;
   }
@@ -96,6 +97,69 @@ function patchMultiview(backend: unknown): void {
         base,
         views,
       ));
+}
+
+/**
+ * **Ein Uniform-Puffer heißt nach seinen Daten, nicht nach seiner Nummer.**
+ *
+ * Instanzierte Dinge (`InstancedMesh`: die Gitterteile, die Rumpfkästen der
+ * Station) bekommen ihre Matrizen über einen Uniform-Block, und three nennt
+ * ihn nach der laufenden Nummer des Knotens: `NodeBuffer_1001923`. Bei jedem
+ * Neubau des Materials entsteht ein neuer Knoten mit neuer Nummer — und damit
+ * ein anderer Shader-Text, den kein Programm-Vorrat kennt. Neu gebaut wird
+ * aber bei jedem Wechsel der Lichter, und in Haunting gehen die Deckenlampen
+ * der Zentrale an und aus, je nachdem, wo man steht. Gemessen auf der Quest:
+ * Bei jedem Hinaus- und Hineingehen wurden sämtliche instanzierten Dinge neu
+ * übersetzt, je Programm 40–80 ms, zusammen über eine Sekunde Stillstand —
+ * und kein Vorab-Übersetzen (`warmShaders`) konnte das abfangen.
+ *
+ * Darum wird der Name hier an das **Daten-Array** gebunden
+ * (`instanceMatrix.array`), das über alle Neubauten dasselbe bleibt:
+ * `NodeBufferA7`. Derselbe Text, dasselbe Programm aus dem Vorrat. Kommt
+ * dasselbe Array in einem Programm zweimal vor, bleibt es beim alten Namen.
+ * Und ein Knoten, der ohnehin bleibt (die Augen-Matrizen der Kamera im
+ * Multiview), behält seinen ersten Namen, auch wenn three sein Array neu
+ * anlegt.
+ */
+function stableBufferNames(module: WebGPUModule): void {
+  type BufferNode = { id: number; name: string; value?: unknown };
+  type Uniform = { name: string };
+  type Builder = {
+    getUniformFromNode(node: BufferNode, type: string, stage: string, name?: string | null): Uniform;
+    getDataFromNode(node: BufferNode, stage: string, cache: unknown): { uniformGPU?: { name: string } };
+    globalCache: unknown;
+    stableBuffers?: Map<number, BufferNode>;
+  };
+  const proto = (module as unknown as { GLSLNodeBuilder?: { prototype: Builder } }).GLSLNodeBuilder
+    ?.prototype;
+  if (!proto) return;
+  // Nur zum Weiterreichen, aufgerufen wird sie mit `call`.
+  // eslint-disable-next-line @typescript-eslint/unbound-method
+  const original = proto.getUniformFromNode;
+  // Ein Knoten, der bleibt (die Augen-Matrizen der Kamera), behält seinen
+  // Namen, auch wenn sein Array neu angelegt wird; ein neuer Knoten erbt den
+  // Namen über sein Array.
+  const byNode = new WeakMap<object, number>();
+  const byArray = new WeakMap<object, number>();
+  let next = 0;
+  proto.getUniformFromNode = function (this: Builder, node, type, stage, name = null) {
+    const uniform = original.call(this, node, type, stage, name);
+    const value = node.value;
+    if (type !== 'buffer' || !value || typeof value !== 'object') return uniform;
+    let id = byNode.get(node) ?? byArray.get(value);
+    if (id === undefined) id = next++;
+    byNode.set(node, id);
+    byArray.set(value, id);
+    const used = (this.stableBuffers ??= new Map());
+    const owner = used.get(id);
+    if (owner && owner !== node) return uniform;
+    used.set(id, node);
+    uniform.name = `bufferA${id}`;
+    node.name = `NodeBufferA${id}`;
+    const gpu = this.getDataFromNode(node, stage, this.globalCache).uniformGPU;
+    if (gpu) gpu.name = node.name;
+    return uniform;
+  };
 }
 
 /**
