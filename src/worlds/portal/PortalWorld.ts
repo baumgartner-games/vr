@@ -2333,6 +2333,12 @@ export class PortalWorld implements World {
    * die im letzten Bild angemeldet waren.
    */
   private npcGhosts = new Set<string>();
+  /**
+   * Ob die Geister schon zurückgestellt sind, solange kein Portalpaar offen
+   * ist (`updateGhosts`) — dann wird bis zum nächsten offenen Paar nichts mehr
+   * angemeldet.
+   */
+  private ghostsResting = false;
   private clippingWasEnabled = false;
   private hasPreviousHead = false;
   private time = 0;
@@ -7367,6 +7373,7 @@ export class PortalWorld implements World {
     this.ghosts?.dispose();
     this.ghosts = null;
     this.npcGhosts.clear();
+    this.ghostsResting = false;
     ctx.renderer.localClippingEnabled = this.clippingWasEnabled;
 
     this.portalRenderer?.dispose();
@@ -15776,6 +15783,23 @@ export class PortalWorld implements World {
     const ghosts = this.ghosts;
     if (!ghosts) return;
 
+    // **Ohne offenes Paar wird nichts angemeldet.** Steckt nichts in einem
+    // Portal, gibt es auch nichts zu schneiden; die Anmeldung unten liefe
+    // trotzdem jedes Bild über alle Körper (in Haunting über 300 Wände, je
+    // einen Schlüssel-String) und kostete auf der Quest rund 0,2 ms je Bild,
+    // ohne dass dort je ein Portal steht. Einmal wird noch zurückgestellt
+    // (`PortalGhosts.update` ohne offenes Paar), dann ruht es. Was in der
+    // Zwischenzeit verschwindet, meldet sich selbst ab (`untrack`), und wer
+    // nicht mehr herumläuft, fällt beim nächsten offenen Paar aus
+    // `npcGhosts`.
+    const portals = [this.portalBlue, this.portalRed];
+    if (!portals.some((portal) => portal.placed && portal.link?.placed)) {
+      if (!this.ghostsResting) ghosts.update(portals);
+      this.ghostsResting = true;
+      return;
+    }
+    this.ghostsResting = false;
+
     for (const controller of ctx.input.controllers) {
       const hand = controller.handedness;
       if (!hand) continue;
@@ -15817,7 +15841,7 @@ export class PortalWorld implements World {
     }
     this.npcGhosts = walkers;
 
-    ghosts.update([this.portalBlue, this.portalRed]);
+    ghosts.update(portals);
   }
 
   // --- benutzen -----------------------------------------------------------

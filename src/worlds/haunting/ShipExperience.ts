@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { restWhileHidden } from '../../core/restWhileHidden';
 import { condensationNodeMaterial } from '../../core/nodeLooks';
 import { SPACE_RANGER } from '../../core/avatarFigures';
 import { IMMERSIVE_HAT } from '../../core/figureParts';
@@ -2772,6 +2773,10 @@ export class ShipExperience {
       STUN_GRENADE_MODEL,
     );
     this.torch.add(this.heldLamp, this.heldMedkit, this.heldPart, this.heldGrenade);
+    // In der Brille sind beide Halter aus und rechnen dann auch nichts
+    // (`restWhileHidden`).
+    restWhileHidden(this.torch);
+    restWhileHidden(this.scanner);
     this.host.ctx.camera.add(this.torch);
     this.torch.position.set(TORCH_AT.x, TORCH_AT.y, TORCH_AT.z);
     this.scanner.name = 'desktop-held-scanner';

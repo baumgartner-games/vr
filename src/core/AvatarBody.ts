@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { restWhileHidden } from './restWhileHidden';
 import { markBlobShadow } from './blobShadow';
 import { buildHeadgear, headgearFor, type HeadgearKind } from './headgear';
 import {
@@ -563,6 +564,10 @@ export class AvatarBody extends THREE.Group {
     this.head = new THREE.Group();
     this.head.name = 'avatar-head';
     this.add(this.head);
+    // Kopf und Rumpf des Kochs sind unter jeder anderen Figur aus — und
+    // rechnen dann keine Matrizen (`restWhileHidden`).
+    restWhileHidden(this.torso);
+    restWhileHidden(this.head);
 
     const anchors: THREE.Object3D[] = [];
     for (let i = 0; i < 2; i++) {

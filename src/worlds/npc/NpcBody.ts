@@ -726,7 +726,10 @@ export class NpcBody extends THREE.Group {
     if (this.seatTop === null || !hips) return;
     const root = figure.root;
     this.seatBase ??= root.position.clone();
-    this.updateWorldMatrix(true, true);
+    // Nur die Kette vom Becken hinauf (und damit auch diese Gruppe für
+    // `worldToLocal`) — nicht das ganze Skelett, das rechnet der Renderer
+    // ohnehin; das waren auf der Quest fast 0,1 ms je Bild für eine Figur.
+    hips.updateWorldMatrix(true, false);
     _hips.setFromMatrixPosition(hips.matrixWorld);
     this.worldToLocal(_hips);
     root.position.x -= _hips.x;

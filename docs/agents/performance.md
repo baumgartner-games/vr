@@ -87,6 +87,8 @@ Vorgehen für das nächste Mal. Die Einzelheiten je Runde stehen in
 | Stilles für immer einfrieren | `showRoom.freezeTree`, `holdStill`; `modelBatch.freeze/skipFrozen`; `GridWorld.freezeBatched` | |
 | Die Szene selbst steht still | `App`: `scene.matrixAutoUpdate = false` — vorher erzwang die Wurzel jedes Bild `force` für alle rund 2 500 sichtbaren Knoten, `holdStill` und `skipFrozen` wirkten darunter nicht | Matrizenlauf 0,37 → 0,19 ms (Mac, `perf:haunting`) |
 | Leere Hüllen im Bündel ausblenden | `modelBatch.coversOf`: unter einem Stück im Bündel wird ausgeblendet, was nur Gebündeltes trägt | sichtbare Knoten 2 316 → 1 358 (Haunting vor dem ersten Schrank) |
+| Portal-Geister ruhen ohne offenes Paar | `PortalWorld.updateGhosts`: ohne ein offenes Portalpaar wird nichts angemeldet (vorher jedes Bild alle Körper samt Schlüssel-String) | gut 0,2 ms (Quest-Profil, Haunting) |
+| Ausgeblendetes unter dem Rig rechnet nicht | `core/restWhileHidden` an den Bildschirm-Werkzeugen (`ShipExperience.buildTorch`) und an Kopf und Rumpf des Kochs (`AvatarBody`); `NpcBody.seatFigure` rechnet nur die Kette vom Becken | Matrizen je Bild 2 104 → 1 558 (simulierte Brille) |
 | Schlafendes anhalten | `showRoom.pauseMatrices`, `CommandBots.setAwake`, `Npc.asleep` | |
 | Brillen-Kopf einmal je Bild | `PlayerRig.updateXrHead` | fast 1 ms |
 | Teure Fragen einmal je Bild | `HauntingWorld.perTick` (Karte, Ziele) | |
@@ -179,6 +181,14 @@ Speicher und Auflösungswechsel, ist aber ein großer Umbau).
    seine neue Zahl bitten.
 
 ## Fallen, in die schon jemand getreten ist
+
+- **Die Brille wird warm, und dann sinkt alles.** Vier Läufe von 45 s
+  hintereinander (Dezember 2026, Haunting, Multiview) fielen von 67 auf
+  61 fps, ohne dass sich am Code etwas änderte; auch die reine GPU-Zeit stieg
+  von 9,9 auf 10,6 ms. Wer zwei Stände vergleicht, misst sie **abwechselnd**
+  (A, B, A, B) und vergleicht Nachbarn, nie einen kalten Morgenlauf mit
+  einem warmen Nachmittagslauf. Und: Im Quest-Browser nur **einen** Tab offen
+  lassen, alte Tabs mit laufender Seite rechnen mit.
 
 - **Gepackte Geometrie**: Die Modelle aus dem Regal haben 16-Bit-normierte
   Positionen. `applyMatrix4` darauf kappt alles über 1 — der Monitor lag flach.
