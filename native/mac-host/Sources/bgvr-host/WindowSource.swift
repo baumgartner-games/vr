@@ -21,6 +21,9 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
   private let display: Bool
   /// Fenster weiter suchen, bis es da ist (das Spiel startet erst noch) — so im Spiele-Menü.
   var keepSearching = false
+  /// In Punkten statt in Bildschirmpixeln aufnehmen (Retina ×2 aus). Garry's Mod: das Spiel
+  /// rendert in Punkten, der Posenstreifen hat 8 Pixel breite Blöcke (GmodSource.readStrip).
+  var pointsOnly = false
   private var stopped = false
   /// Status für die Quest: was gerade aufgenommen wird oder warum nichts.
   private(set) var status = ""
@@ -145,7 +148,7 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
   private func capture(filter: SCContentFilter, width: Double, height: Double, label: String) async throws -> Bool {
     guard !stopped else { return false }
     let config = SCStreamConfiguration()
-    let scale = Double(filter.pointPixelScale)
+    let scale = pointsOnly ? 1.0 : Double(filter.pointPixelScale)
     var w = Int(width * scale)
     var h = Int(height * scale)
     if w > maxWidth {

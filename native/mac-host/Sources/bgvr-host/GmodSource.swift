@@ -32,6 +32,7 @@ final class GmodSource: FrameSource {
   init(match: String, fps: Int) throws {
     window = WindowSource(match: match, fps: fps, maxWidth: 8192)
     window.keepSearching = true
+    window.pointsOnly = true
     name = "Garry's Mod (Fenster „\(match)“, Posenstreifen)"
     toGame = try UdpSocket(port: 47802)
     gameAddr.sin_family = sa_family_t(AF_INET)

@@ -189,3 +189,17 @@ leicht gebogenen Leinwand. Ausprobiert Dezember 2026, Apple Silicon, macOS 26:
 | `native/mac-host/Sources/bgvr-host/main.swift` | `--menue`: Quelle wechseln, MENU senden, SELECT annehmen |
 | `native/quest-client/src/main.cpp` | Tafel, Zeigen/Wählen, Menü-Knopf, Zylinder-Leinwand |
 | `native/quest-client/src/android_util.cpp` | `drawMenu` (Canvas → Pixel) |
+
+## Signieren und Fallen (13.12.2026)
+
+- `dienst.sh` signiert mit dem selbst signierten Zertifikat **„BGVR Local Signing“** aus dem
+  Schlüsselbund (wie WoWPad). Damit erkennt macOS die App nach jedem Neubau wieder, die Freigaben
+  bleiben. Fehlt es, wird ad hoc signiert, dann gelten die Freigaben nur bis zum nächsten Neubau
+  (in den Einstellungen mit – löschen und mit + neu hinzufügen, Umschalten allein reicht nicht).
+  Anlegen: `openssl req -x509` mit `extendedKeyUsage=critical,codeSigning`, als .p12 mit
+  `security import … -T /usr/bin/codesign` in den Anmelde-Schlüsselbund.
+- Garry's Mod wird in **Punkten** aufgenommen (`WindowSource.pointsOnly`): auf dem Retina-Bildschirm
+  kam das Fenster sonst als 3840 × 1920 und der Posenstreifen war unlesbar.
+- Bildnummern beginnen an der Uhr (ms): nach einem Neustart des Hosts verwarf die weiterlaufende
+  Quest-App sonst jedes Bild als älter als das zuletzt gezeigte (nur der zuvor laufende Prüfraum ging).
+- Steam muss laufen, sonst startet `spiel-starten.sh` Garry's Mod nicht (drei Minuten Warten, dann Abbruch).

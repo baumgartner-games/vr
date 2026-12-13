@@ -86,18 +86,15 @@ if ! cmp -s "$BIN" "$APP/Contents/MacOS/bgvr-host"; then
 </dict>
 </plist>
 EOF
-  # Ad hoc signiert. SIGNIEREN=1: mit dem ersten Entwicklerzertifikat (Freigaben überleben Neubauten),
-  # macOS fragt dabei aber nach dem Schlüsselbund-Passwort — darum nicht von selbst.
-  IDENTITY=""
-  if [[ "${SIGNIEREN:-0}" == 1 ]]; then
-    IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | grep -m1 -E '"(Apple Development|Developer ID Application)' | awk '{print $2}' || true)"
-  fi
-  if [[ -n "$IDENTITY" ]]; then
-    codesign --force --sign "$IDENTITY" --identifier "$LABEL" --options runtime "$APP"
-    echo "neu gebaut, signiert mit Entwicklerzertifikat"
+  # Festes, selbst signiertes Zertifikat „BGVR Local Signing“ im Schlüsselbund (wie bei WoWPad):
+  # macOS erkennt die App nach jedem Neubau wieder, die Freigaben bleiben. Fehlt es: ad hoc.
+  if security find-identity -p codesigning 2>/dev/null | grep -q "BGVR Local Signing"; then
+    codesign --force --sign "BGVR Local Signing" --identifier "$LABEL" "$APP"
+    echo "neu gebaut, signiert mit „BGVR Local Signing“ (Freigaben bleiben)"
   else
     codesign --force --sign - --identifier "$LABEL" "$APP"
     echo "neu gebaut, ad hoc signiert — die Freigaben in den Systemeinstellungen einmal neu setzen"
+    echo "(dauerhaft: Zertifikat „BGVR Local Signing“ anlegen, siehe docs/agents/spielemenue.md)"
   fi
 else
   echo "Programm unverändert, App bleibt (Freigaben bleiben gültig)"

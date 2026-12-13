@@ -100,7 +100,9 @@ final class HostLoop {
   var clientKey = ""
   var latestPose: PoseIn?
   var lastPoseNs: UInt64 = 0
-  var frameId: UInt32 = 0
+  // Startwert aus der Uhr (ms): nach einem Neustart des Hosts sind die Nummern größer als alle
+  // vorigen — die Quest-App verwirft sonst jedes Bild als „älter als das zuletzt gezeigte“.
+  var frameId = UInt32(truncatingIfNeeded: Int64(Date().timeIntervalSince1970 * 1000))
   var encodeNo: Int64 = 0
   var lastRenderNs: UInt64 = 0
   /// Nur mit `--fps` unter der Bildrate der Brille wird gedrosselt.
