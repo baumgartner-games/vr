@@ -18,7 +18,8 @@ namespace StardewVrMod;
 /// <param name="Anchor">Der Punkt am Boden, auf dem es steht (Weltpixel).</param>
 /// <param name="Draw">Zeichnet es mit dem Spiel selbst — so, wie es im Spiel aussieht.</param>
 /// <param name="Signature">Ändert sich, sobald es anders aussieht.</param>
-internal sealed record Aufsteller(string Art, Rectangle Bounds, Vector2 Anchor, Action<SpriteBatch> Draw, int Signature);
+/// <param name="Tiefe">Wo es in der Tiefe steht (Weltpixel, y), wenn das nicht der Fuß ist — Gebäude, auf deren Veranda man läuft.</param>
+internal sealed record Aufsteller(string Art, Rectangle Bounds, Vector2 Anchor, Action<SpriteBatch> Draw, int Signature, float? Tiefe = null);
 
 /// <summary>Wo ein Aufsteller im Atlas liegt (Atlaspixel = Spielpixel, 16 je Kachel).</summary>
 internal readonly record struct Platz(Aufsteller Stueck, int U, int V, int W, int H);
@@ -224,9 +225,14 @@ internal sealed class Abbild : IDisposable
             var sr = building.getSourceRect();
             int bottom = (building.tileY.Value + building.tilesHigh.Value) * 64;
             int w = Math.Max(building.tilesWide.Value * 64, sr.Width * 4);
+            // Das Spiel sortiert ein Gebäude nicht nach seiner Unterkante, sondern
+            // um `SortTileOffset` Kacheln weiter hinten — sonst verschwände, wer
+            // auf der Veranda steht, hinter der Fassade. Hier genauso.
+            float sortOffset = building.GetData()?.SortTileOffset ?? 0f;
             list.Add(new Aufsteller("Gebäude", Box(building.tileX.Value * 64 - 64, bottom - sr.Height * 4 - 64, w + 128, sr.Height * 4 + 128),
                 new Vector2(building.tileX.Value * 64 + building.tilesWide.Value * 32, bottom), building.draw,
-                HashCode.Combine(building.buildingType.Value, building.tileX.Value, building.tileY.Value, building.daysOfConstructionLeft.Value, building.daysUntilUpgrade.Value, building.skinId.Value, sr)));
+                HashCode.Combine(building.buildingType.Value, building.tileX.Value, building.tileY.Value, building.daysOfConstructionLeft.Value, building.daysUntilUpgrade.Value, building.skinId.Value, sr),
+                sortOffset != 0 ? bottom - sortOffset * 64 : null));
         }
         return list;
     }

@@ -12,8 +12,8 @@ Rein privat; das Spiel selbst liegt nicht im Repository und darf es nie.
 
 Stand Dezember 2026: **Prototyp, läuft von Ende zu Ende am Mac** (Farm und
 Bauernhaus als Diorama, Laufen und Werkzeug über die Fernsteuerung der Seite,
-nachgestellte Quest mit `?xr=sim`). Auf der echten Quest: siehe
-[Messwerte](#messwerte).
+nachgestellte Quest mit `?xr=sim`) und auf der echten Quest am USB-Kabel
+(90 fps, Laufen per Stick-Fernsteuerung bestätigt).
 
 ## Was es ist
 
@@ -117,7 +117,10 @@ offen, und MonoGame zeichnet auf demselben Faden.
   stehen.
 - **Aufsteller:** Bäume, Obstbäume, Gras, Pflanzen, Büsche, Brocken, Dinge
   (`objects`), Möbel, Gebäude. Jeder mit einem Rechteck (`getRenderBounds`,
-  sonst geschätzt) und einem **Fußpunkt**. Regalbrett-Packen in einen Atlas
+  sonst geschätzt) und einem **Fußpunkt**. Gebäude stehen in der Tiefe dort,
+  wo das Spiel sie einsortiert (Unterkante minus `SortTileOffset`, beim
+  Bauernhaus 2 Kacheln) — sonst verschwände, wer auf der Veranda steht,
+  hinter der Fassade. Regalbrett-Packen in einen Atlas
   2048 breit; neu, wenn sich die Signatur eines Stücks ändert (Wachstum,
   Stumpf, Schütteln, Inhalt …), geprüft alle 10 Ticks.
 - **Figuren:** Spieler (`farmers`), Leute (`characters`), Tiere (`animals`),
@@ -142,7 +145,10 @@ lässt der Mod alles los.
 
 **Befehle** (`GET /befehl/…`): `neues-spiel` legt vom Titelbild aus einen
 Spielstand an (Farmer „Diorama“, Farm „VR“, Standardfarm, ohne Vorspann) —
-das Spiel speichert ihn sofort (`VR_<zahl>`). `laden?name=VR_…` lädt einen
+das Spiel speichert ihn sofort (`VR_<zahl>`), und wie jeder Spielstand
+wieder am Ende jedes Tages — auch, wenn die Figur um 2 Uhr umkippt, weil
+niemand mehr am Stick ist. Der Test-Spielstand dieses Prototyps heißt
+`VR_456841348`. `laden?name=VR_…` lädt einen
 davon, und **nur** solche: Die übrigen Spielstände des Besitzers
 fasst der Mod nicht an. SMAPIs mitgelieferter _Save Backup_ legt
 beim Start ein ZIP aller Spielstände unter `…/MacOS/save-backups/` ab.
@@ -166,11 +172,13 @@ Physik, kein Menü: eine eigene Seite wie `remote.html`.
   Figur ist dann ausgeblendet), rechter Stick dreht.
 - **Laufen** ist kopfbezogen: Stick nach vorn heißt dorthin, wohin man
   schaut, umgerechnet in Kartenrichtung.
-- **Tageslicht:** draußen ab 18 Uhr dunkler und blauer, ab 20 Uhr Nacht.
+- **Tageslicht:** draußen ab 18 Uhr dunkler und blauer, ab 20 Uhr Nacht —
+  als Farbe auf allen Materialien (in sRGB gesetzt, linear wirkte 0,4 wie
+  zwei Drittel) und am Himmel.
 - **Knöpfe:** linker Stick laufen, rechter Abzug Werkzeug, A (oder linker
   Abzug) Aktion, B Menü, Griffe Werkzeugleiste links/rechts, X Ansicht.
 - Für Skripte: `globalThis.bgvrStardew` (`enterVR`, `setModus`, `fern.stick`,
-  `fern.werkzeug`, `zustand`, `fps`, `ms`).
+  `fern.werkzeug`, `zustand`, `fps`, `ms`, `diorama`).
 
 ## Messwerte
 
@@ -184,7 +192,22 @@ Am Mac (M-Serie, Spiel unter Rosetta), Farm am ersten Tag, 13.12.2026:
 | Aufsteller-Atlas (1617 Stück, 2048 × 1888) | 27 ms, nur bei Änderung; PNG 583 kB |
 | Seite am Mac (Playwright, Chromium) | 60 fps |
 
-Quest: _siehe unten, Abschnitt Quest-Messung._
+Auf der **Quest 3** (Quest Browser, am USB-Kabel, `adb reverse`, Farm,
+Modelltisch und Kopfhöhe, `adb logcat -s VrApi`):
+
+| Was | Wert |
+| --- | --- |
+| Bildrate | **90/90** in beiden Ansichten |
+| GPU je Bild (`App=`) | 0,8–0,9 ms |
+| GPU-/CPU-Auslastung | 19 % / 15–21 % |
+| Laufen per Stick (Fernsteuerung `fern.stick`, 1,5 s vorwärts) | 3,5 Kacheln, kopfbezogen |
+
+Zum Anlaufen der Quest per adb zwei Dialoge, die einen Tipper wollen
+(Koordinaten jeweils aus `adb shell uiautomator dump --windows`, getippt mit
+`adb shell input -d 0 tap x y`): „Position im Raum wird gesucht“ → _Ohne
+Tracking fortfahren_ (nur kurz nach dem Wecken), und beim ersten _VR starten_
+„localhost:<port> gestatten, immersive Erlebnisse zu öffnen?“ → _Zulassen_.
+Danach: Tab schließen (`localhost:9333/json/close/<id>`), `KEYCODE_SLEEP`.
 
 ## Grenzen
 

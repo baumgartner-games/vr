@@ -73,7 +73,13 @@ export class Diorama {
 
   /** Tageslicht als Farbe auf allem: 1 = Tag, kleiner = blauer und dunkler. */
   setLicht(f: number): void {
-    const color = new THREE.Color(f, f * (0.9 + 0.1 * f), Math.min(1, f * 1.25));
+    // In sRGB, damit 0,4 auch wie 40 % aussieht (linear wären es zwei Drittel).
+    const color = new THREE.Color().setRGB(
+      f,
+      f * (0.9 + 0.1 * f),
+      Math.min(1, f * 1.25),
+      THREE.SRGBColorSpace,
+    );
     for (const m of this.materialien) m.color.copy(color);
   }
 
@@ -136,14 +142,14 @@ export class Diorama {
     const index = new Uint32Array(n * 6);
     const aw = karte.atlas.w;
     const ah = karte.atlas.h;
-    karte.aufsteller.forEach(([fx, fy, u, v, w, h, ax, ay], i) => {
+    karte.aufsteller.forEach(([fx, fy, u, v, w, h, ax, ay, tiefe], i) => {
       const links = fx - ax / 16;
       const rechts = links + w / 16;
       const oben = ay / 16;
       const unten = oben - h / 16;
       // Ein Hauch nach vorn je Zeile, damit sich Nachbarn auf derselben
       // Linie nicht um dieselbe Tiefe streiten.
-      const z = fy + (i % 7) * 0.0004;
+      const z = (tiefe ?? fy) + (i % 7) * 0.0004;
       pos.set([links, unten, z, rechts, unten, z, rechts, oben, z, links, oben, z], i * 12);
       const u0 = u / aw;
       const u1 = (u + w) / aw;

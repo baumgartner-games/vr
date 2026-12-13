@@ -331,12 +331,13 @@ public sealed class ModEntry : Mod
         {
             var a = p.Stueck;
             if (sb.Length > 1) sb.Append(',');
-            // Fußpunkt in Kacheln, Zelle im Atlas, Fußpunkt in der Zelle (Pixel).
+            // Fußpunkt in Kacheln, Zelle im Atlas, Fußpunkt in der Zelle (Pixel), wahlweise die Tiefe in Kacheln.
             sb.Append('[')
                 .Append(F(a.Anchor.X / 64f)).Append(',').Append(F(a.Anchor.Y / 64f)).Append(',')
                 .Append(p.U).Append(',').Append(p.V).Append(',').Append(p.W).Append(',').Append(p.H).Append(',')
-                .Append(F((a.Anchor.X - a.Bounds.X) / 4f)).Append(',').Append(F((a.Anchor.Y - a.Bounds.Y) / 4f))
-                .Append(']');
+                .Append(F((a.Anchor.X - a.Bounds.X) / 4f)).Append(',').Append(F((a.Anchor.Y - a.Bounds.Y) / 4f));
+            if (a.Tiefe is float tiefe) sb.Append(',').Append(F(tiefe / 64f));
+            sb.Append(']');
         }
         return sb.Append(']').ToString();
     }

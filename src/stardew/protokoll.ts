@@ -6,8 +6,22 @@
  * Bildmaße in **Spielpixeln** (16 je Kachel).
  */
 
-/** Ein Aufsteller: `[fußX, fußY, u, v, w, h, ankerX, ankerY]` — Fuß in Kacheln, Zelle und Anker in Atlaspixeln. */
-export type AufstellerZeile = [number, number, number, number, number, number, number, number];
+/**
+ * Ein Aufsteller: `[fußX, fußY, u, v, w, h, ankerX, ankerY, tiefe?]` — Fuß in
+ * Kacheln, Zelle und Anker in Atlaspixeln. `tiefe` (Kacheln) nur, wenn das
+ * Spiel ihn weiter hinten einsortiert als seinen Fuß (Gebäude mit Veranda).
+ */
+export type AufstellerZeile = [
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number,
+  number?,
+];
 
 /** `GET /karte.json` — der Ort, sein Boden als Bild und alles, was darauf steht. */
 export interface Karte {

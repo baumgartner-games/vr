@@ -42,7 +42,9 @@ renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x9fd4ff);
+const HIMMEL = new THREE.Color(0x9fd4ff);
+const NACHTHIMMEL = new THREE.Color(0x0b1430);
+scene.background = HIMMEL.clone();
 const camera = new THREE.PerspectiveCamera(70, innerWidth / innerHeight, 0.02, 400);
 camera.position.set(0, 1.45, 0.35);
 scene.add(camera);
@@ -169,7 +171,10 @@ function verbinde(): void {
     if (ichFigur) ichZiel.set(ichFigur.x, ichFigur.y);
     void diorama.aktualisiere(msg.kopf.kv);
     void diorama.figurenSetzen(msg.kopf, msg.png);
-    diorama.setLicht(tageslicht(msg.kopf.zeit, diorama.aktuell?.draussen ?? true));
+    const licht = tageslicht(msg.kopf.zeit, diorama.aktuell?.draussen ?? true);
+    diorama.setLicht(licht);
+    // Der Himmel wird mit dunkel — sonst steht die Nacht unter einem Mittagshimmel.
+    (scene.background as THREE.Color).copy(HIMMEL).lerp(NACHTHIMMEL, (1 - licht) / 0.6);
   };
 }
 verbinde();
@@ -371,6 +376,8 @@ $('ansicht').onclick = () => setModus(modus === 'tisch' ? 'kopf' : 'tisch');
   get zustand() {
     return zustand;
   },
+  /** Zum Nachsehen: die Netze der Karte. */
+  diorama,
   get ms() {
     return zustand?.ms;
   },
