@@ -18,6 +18,14 @@
  * 5. Das kodierte Bild geht in Stücken (`packFrame`) über einen zweiten
  *    unzuverlässigen Datenkanal hinaus — kein Jitter-Puffer, kein Warten.
  *
+ * **Nativer Weg** (`&rnative=<Port>`, `npm run renderhost -- --native`): Statt
+ * WebRTC verbindet sich die Seite per WebSocket mit dem nativen Host auf dem
+ * Mac (`native/mac-host`, Bildquelle `chrome`). Der schickt die Posen der
+ * nativen Quest-App als dieselbe `PoseMessage`, die Seite schickt jedes Bild
+ * mit WebCodecs kodiert zurück, der Host verteilt es per UDP. (Rohbilder statt
+ * kodierter wären 8 MB je Bild über den WebSocket — gemessen 32 ms, verworfen.)
+ * Siehe `docs/agents/fernrendern.md`, Abschnitt „Native App“.
+ *
  * Als Rückfall, falls die Brille WebCodecs nicht kann, gibt es den alten Weg:
  * eine WebRTC-Videospur aus `canvas.captureStream`, die Posennummer im
  * Bildstreifen oben (`stripBits`). Den wählt der Client beim Verbinden.
@@ -76,6 +84,8 @@ export interface RenderHostOptions {
   /** `prefer-hardware` (Vorgabe) oder `prefer-software`. */
   hardware: boolean;
   name: string;
+  /** Port des nativen Hosts auf 127.0.0.1 (0 = WebRTC wie bisher). */
+  native: number;
 }
 
 export function hostOptions(search: string): RenderHostOptions | null {
@@ -95,6 +105,7 @@ export function hostOptions(search: string): RenderHostOptions | null {
     strategy: params.get('net') ?? 'nostr',
     hardware: params.get('rhw') !== '0',
     name: params.get('rname') ?? 'Mac',
+    native: number('rnative', 0),
   };
 }
 
@@ -207,8 +218,11 @@ export class RenderHost {
       renderMs: number;
       encodeAt: number;
       predict: number;
+      ipd: number;
     }
   >();
+  /** Verbindung zum nativen Host (`&rnative=`), sonst `null`. */
+  private native: WebSocket | null = null;
   private lastRender = 0;
   private readonly device: IwerDevice;
   private readonly canvas: HTMLCanvasElement;
@@ -241,10 +255,14 @@ export class RenderHost {
     });
     app.afterFrame = () => this.afterFrame();
     setInterval(() => void this.report(), 1000);
-    setInterval(() => this.signal.announce(this.announce()), 3000);
+    if (!options.native) setInterval(() => this.signal.announce(this.announce()), 3000);
   }
 
   async start(): Promise<void> {
+    if (this.options.native) {
+      this.connectNative(this.options.native);
+      return;
+    }
     await this.signal.join(this.options.code, this.options.strategy);
     console.info(`[fernrender] Host bereit, Code ${this.options.code}`);
   }
@@ -271,6 +289,32 @@ export class RenderHost {
   }
 
   // --- Verbinden -----------------------------------------------------------
+
+  /** Zum nativen Host auf diesem Mac — und nach dem Trennen immer wieder. */
+  private connectNative(port: number): void {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}`);
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => {
+      this.native = ws;
+      this.wantKey = true;
+      console.info(`[fernrender] nativer Host verbunden (Port ${port})`);
+    };
+    ws.onmessage = (event) => {
+      if (typeof event.data !== 'string') return;
+      if (event.data.includes('"t":"key"')) this.wantKey = true;
+      else this.onPose(event.data);
+    };
+    ws.onclose = () => {
+      if (this.native === ws) {
+        this.native = null;
+        this.clock.release();
+        this.pending = null;
+        this.inFlight.clear();
+        console.info('[fernrender] nativer Host getrennt');
+      }
+      setTimeout(() => this.connectNative(port), 1000);
+    };
+  }
 
   private async onSignal(peer: string, message: SignalMessage): Promise<void> {
     if (message.t === 'offer') {
@@ -387,10 +431,10 @@ export class RenderHost {
       return;
     }
     const msg = parsePose(raw);
-    if (!msg || !this.session) return;
+    if (!msg || (!this.session && !this.native)) return;
     const at = performance.now();
     this.counts.poses++;
-    const codec = this.session.mode === 'codec';
+    const codec = !!this.native || this.session?.mode === 'codec';
     // Im Rückfall gibt es keinen Kopf am Bild, also auch keine Vorhersage —
     // der Client richtet nach der Pose aus, die er selbst geschickt hat.
     const predict = codec ? msg.pr : 0;
@@ -402,7 +446,9 @@ export class RenderHost {
     // Nicht schneller als `fps`, und nicht, solange der Encoder noch am
     // letzten Bild sitzt oder der Kanal voll ist — sonst staut es sich, und
     // jedes Bild kommt älter an.
-    if (at - this.lastRender < 1000 / this.options.fps - 1) return;
+    // Nativ taktet die Brille selbst (eine Pose je Bild) — ein Mindestabstand würfe
+    // bei jeder Schwankung im WLAN Bilder weg.
+    if (!this.native && at - this.lastRender < 1000 / this.options.fps - 1) return;
     if (codec && ((this.encoder?.encodeQueueSize ?? 0) > 1 || this.backlogged())) {
       this.counts.skipped++;
       return;
@@ -412,6 +458,7 @@ export class RenderHost {
   }
 
   private backlogged(): boolean {
+    if (this.native) return this.native.bufferedAmount > 2 * 1024 * 1024;
     return (this.session?.video?.bufferedAmount ?? 0) > 2 * 1024 * 1024;
   }
 
@@ -438,14 +485,15 @@ export class RenderHost {
   private afterFrame(): void {
     const session = this.session;
     const pending = this.pending;
-    if (!session || !pending || !this.app.renderer.xr.isPresenting || !this.clock.driven) return;
+    if ((!session && !this.native) || !pending) return;
+    if (!this.app.renderer.xr.isPresenting || !this.clock.driven) return;
     // Ein Bild des Wächters (keine neue Pose) geht nicht hinaus.
     if (pending.used) return;
     pending.used = true;
     this.counts.rendered++;
     const renderMs = performance.now() - pending.at;
     this.renderMs.add(renderMs);
-    if (session.mode === 'track') {
+    if (session?.mode === 'track') {
       this.drawStrip(pending.msg.i);
       session.track?.requestFrame();
       this.counts.sent++;
@@ -472,6 +520,7 @@ export class RenderHost {
       renderMs,
       encodeAt: performance.now(),
       predict: pending.predict,
+      ipd: pending.msg.ipd,
     });
     const keyFrame = this.wantKey;
     this.wantKey = false;
@@ -515,6 +564,27 @@ export class RenderHost {
   private onEncoded(chunk: EncodedVideoChunk): void {
     const meta = this.inFlight.get(chunk.timestamp);
     this.inFlight.delete(chunk.timestamp);
+    if (meta && this.native) {
+      const encodeMs = performance.now() - meta.encodeAt;
+      this.encodeMs.add(encodeMs);
+      this.counts.encoded++;
+      const data = new Uint8Array(chunk.byteLength);
+      chunk.copyTo(data);
+      this.sendNative(
+        this.native,
+        {
+          seq: meta.poseId,
+          kind: this.options.codec === 'hevc' ? 'hevc' : 'h264',
+          key: chunk.type === 'key',
+          head: meta.pose,
+          ipd: meta.ipd,
+          renderMs: meta.renderMs,
+          encodeMs,
+        },
+        data,
+      );
+      return;
+    }
     const video = this.session?.video;
     if (!meta || !video || video.readyState !== 'open') return;
     const now = performance.now();
@@ -542,6 +612,27 @@ export class RenderHost {
       console.warn('[fernrender] Senden', error);
       this.wantKey = true;
     }
+  }
+
+  // --- Nativer Host ------------------------------------------------------------
+
+  /** `u32 Länge | Kopf (JSON) | Daten` — Gegenstück: `native/mac-host/…/ChromeSource.swift`. */
+  private sendNative(ws: WebSocket, meta: Record<string, unknown>, data: Uint8Array): void {
+    const head = new TextEncoder().encode(
+      JSON.stringify({
+        ...meta,
+        w: this.canvas.width,
+        h: this.canvas.height,
+        fovY: this.options.fovY,
+      }),
+    );
+    const out = new Uint8Array(4 + head.byteLength + data.byteLength);
+    new DataView(out.buffer).setUint32(0, head.byteLength, true);
+    out.set(head, 4);
+    out.set(data, 4 + head.byteLength);
+    ws.send(out);
+    this.counts.sent++;
+    this.counts.bytes += data.byteLength;
   }
 
   // --- Rückfall: Videospur ----------------------------------------------------
@@ -598,7 +689,23 @@ export class RenderHost {
     const session = this.session;
     const counts = this.counts;
     this.counts = { poses: 0, rendered: 0, encoded: 0, sent: 0, skipped: 0, bytes: 0 };
-    if (!session) return;
+    if (!session) {
+      if (this.native) {
+        console.info(
+          `[fernrender] host ${JSON.stringify({
+            mode: 'native',
+            poses: counts.poses,
+            rendered: counts.rendered,
+            sent: counts.sent,
+            skipped: counts.skipped,
+            mbps: +((counts.bytes * 8) / 1e6).toFixed(1),
+            renderMs: +this.renderMs.median().toFixed(1),
+            encodeMs: +this.encodeMs.median().toFixed(1),
+          })}`,
+        );
+      }
+      return;
+    }
     const values: Record<string, number | string> = {
       mode: session.mode,
       size: `${this.canvas.width}x${this.canvas.height}`,

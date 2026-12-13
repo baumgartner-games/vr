@@ -9,3 +9,10 @@ dist/
 
 # Worktrees der Agenten-Sessions (Claude Code) — nie einchecken.
 .claude/worktrees/
+
+# Native Bauten fürs Fernrendern (Quest-App, Mac-Host) — nie einchecken.
+native/quest-client/build/
+native/mac-host/.build/
+native/mac-host/.swiftpm/
+*.apk
+.gradle/

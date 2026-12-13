@@ -1,0 +1,85 @@
+// UDP zum Mac: Finden per Broadcast, Posen hinauf, Bildstücke zusammensetzen, Uhrvergleich.
+#pragma once
+#include <netinet/in.h>
+
+#include <atomic>
+#include <cstdint>
+#include <functional>
+#include <mutex>
+#include <string>
+#include <thread>
+#include <vector>
+
+#include "protocol.h"
+
+int64_t nowNs();
+
+/// Ein vollständiges Bild, so wie es aus dem Netz kommt.
+struct FrameIn {
+  wire::VideoHeader head;  // Kopf des ersten Stücks (alle tragen denselben)
+  std::vector<uint8_t> data;
+  int64_t firstRxNs = 0;
+  int64_t lastRxNs = 0;
+};
+
+struct HostInfo {
+  sockaddr_in addr{};
+  std::string name;
+  int width = 0, height = 0;
+  bool flat = false;
+};
+
+class Net {
+ public:
+  /// `onFrame` kommt auf dem Netz-Thread, in Bildreihenfolge, nur Bilder, die dekodierbar sind.
+  explicit Net(std::function<void(FrameIn&)> onFrame) : onFrame_(std::move(onFrame)) {}
+  ~Net();
+  /// `fixedHost`: IP aus dem Intent (`--es host …`) — sonst wird gesucht.
+  bool start(const std::string& fixedHost);
+  void sendPose(wire::PosePacket& p);
+  void sendStats(const std::string& text);
+  void requestKey();
+  bool connected() const { return hasHost_; }
+  HostInfo host() {
+    std::lock_guard<std::mutex> l(hostMutex_);
+    return host_;
+  }
+  /// Uhr des Macs minus Uhr der Quest (ns), aus dem Ping mit der kürzesten Laufzeit.
+  int64_t clockOffset() const { return offset_; }
+  int64_t rttNs() const { return bestRtt_; }
+  bool needKey() const { return needKey_; }
+
+  // Zähler je Sekunde (Netz-Thread schreibt, Bildschleife liest und setzt zurück).
+  std::atomic<int> framesComplete{0}, framesDropped{0}, packets{0}, keyRequests{0};
+  std::atomic<int64_t> bytes{0};
+
+ private:
+  void loop();
+  void onPacket(const uint8_t* buf, int n, const sockaddr_in& from);
+  void onVideo(const uint8_t* buf, int n);
+  void complete(FrameIn& f);
+
+  std::function<void(FrameIn&)> onFrame_;
+  int fd_ = -1;
+  std::thread thread_;
+  std::atomic<bool> stop_{false};
+  std::mutex hostMutex_;
+  HostInfo host_;
+  std::atomic<bool> hasHost_{false};
+  std::atomic<int64_t> offset_{0};
+  std::atomic<int64_t> bestRtt_{0};
+  int64_t bestRttAt_ = 0;
+  int64_t lastPing_ = 0, lastDiscover_ = 0, lastKeyReq_ = 0;
+
+  // Zusammensetzen
+  struct Slot {
+    FrameIn frame;
+    std::vector<uint8_t> got;
+    int count = 0;
+    bool used = false;
+  };
+  Slot slots_[4];
+  int64_t lastFed_ = -1;      // letzte weitergegebene Bildnummer
+  uint32_t newestSeen_ = 0;
+  std::atomic<bool> needKey_{true};
+};
