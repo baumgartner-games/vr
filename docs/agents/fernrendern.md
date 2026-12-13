@@ -216,3 +216,30 @@ Warnung, braucht aber ein natives Programm auf dem Mac statt Chrome).
 | `src/core/xrEmulator.ts`              | `emulateQuest(true)`: IWER ohne DevUI und Layers                                                  |
 | `src/main.ts`                         | `?renderhost=` startet den Host                                                                   |
 | `tools/renderhost.mjs`                | `npm run renderhost`                                                                              |
+
+## Auf der echten Quest gemessen (13.12.2026)
+
+Quest 3 im WLAN, Mac M5 Pro als Host, Haunting, 2 × 1024², WebCodecs-Weg.
+Der Quest Browser kann H.264 per Hardware dekodieren
+(`VideoDecoder.isConfigSupported` → `true`), gewählt wurde `codec`, der
+Datenweg ist direkt im LAN (`host/host`, Hin und Zurück 7 ms).
+
+| Stufe | Quest (drei Proben) |
+|---|---|
+| Pose hinauf | 4,4–5,7 ms |
+| Rendern (Mac) | 1,5–1,7 ms |
+| Kodieren (Mac) | 10,2–10,4 ms |
+| Übertragen (WLAN) | 11,8–15,7 ms |
+| Dekodieren (Quest) | 16,3–19 ms |
+| **Pose → Bild** | **48–56 ms** |
+| Anzeige der Brille | 90 fps (`VrApi` FPS=90/90, Stale ≈ 0) |
+| Bilder vom Mac | 41–56 je Sekunde, 7–15 Mbit/s |
+
+Die Brille selbst bleibt auf 90 fps, weil sie das letzte Bild nur neu
+ausrichtet (Kopfdrehen fühlt sich darum direkt an). Langsam ist der Weg des
+Bildes: **Dekodieren in der Quest (16–19 ms) und das WLAN (12–16 ms)** sind
+die zwei größten Posten, nicht der Mac. Hebel in dieser Reihenfolge: kleinere
+Bilder bzw. Ränder der Augen niedriger auflösen (weniger zu dekodieren und zu
+senden), Bild in Scheiben (Slices) schicken und dekodieren, 5-GHz/Wi-Fi-6-Netz
+prüfen; der große Sprung wäre ein nativer Client auf der Quest (MediaCodec mit
+niedriger Latenz statt Browser-Dekoder).
