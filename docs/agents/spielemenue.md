@@ -65,6 +65,17 @@ Quest: beide Sticks drücken → Tafel über dem laufenden Spiel („Spiel wechs
 
 ## Die Profile: `native/mac-host/spiele.json`
 
+**Nur echtes VR (14.12.2026):** Gewünscht ist nur, was in der Brille wirklich
+räumlich ist. Alle Profile mit `quelle: window` (Fensterspiele auf der Leinwand:
+DiRT 3, GRID 2, Stardew, Terraria, Castle Crashers, Gang Beasts, UCH, LIMBO,
+Bastion, Starbound, KSP, Cities, DOS2, ETS2, BL2, Batman, Torchlight) und
+`quelle: display` (Mac-Bildschirm) sind samt ihren Eingabe-Belegungen aus der
+Liste genommen; übrig sind die drei Garry's-Mod-Einträge und der Prüfraum. Die
+Leinwand-Technik selbst (Fensteraufnahme, Zylinder-Ebene, Tastenbelegungen,
+virtueller Bildschirm) ist noch im Code, und die alten Profile stehen in der
+Git-Historie (Commit vor „Nur echtes VR“). Die Abschnitte unten über
+Fensterspiele beschreiben diesen früheren Stand.
+
 Ein neues Spiel ist ein Eintrag — der Host meldet der Quest nur, was
 installiert ist (`appmanifest_<id>.acf` mit StateFlags-Bit 4, in allen
 Steam-Bibliotheken aus `libraryfolders.vdf`; `zusatz` für Karten aus anderen
