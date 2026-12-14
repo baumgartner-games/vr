@@ -311,7 +311,9 @@ final class HostLoop {
       lines.append(["spiel", p.id, p.titel, p.hinweis ?? ""].joined(separator: "\t"))
     }
     var text = ""
-    for l in lines where text.utf8.count + l.utf8.count + 1 <= Wire.maxPacket - 16 { text += l + "\n" }
+    // Bis 8 KB: größer als ein Videostück, im WLAN zerlegt und wieder zusammengesetzt (die App liest
+    // bis 64 KB). Mit 1200 Byte fielen ab dem 14. Spiel alle weg.
+    for l in lines where text.utf8.count + l.utf8.count + 1 <= 8000 { text += l + "\n" }
     if !force && text == lastMenuText { return }
     lastMenuText = text
     var w = ByteWriter(kind: .menu)

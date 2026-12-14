@@ -8,7 +8,9 @@
 //
 // Spiele-Menü (docs/agents/spielemenue.md): Läuft der Mac-Host mit `--menue`, schickt er eine Liste
 // der installierten Spiele; die App zeigt sie als Tafel, man zeigt mit einem Controller darauf und
-// drückt den Abzug. Linker Menü-Knopf lang gedrückt: Spiel beenden, zurück zur Liste.
+// drückt den Abzug. Linker Menü-Knopf lang gedrückt: Spiel beenden, zurück zur Liste. Beide Sticks
+// drücken: die Tafel erscheint über dem laufenden Spiel, vor dem Blick (Spiel wechseln, weiterspielen,
+// beenden, Messtafel); das Spiel bekommt solange keine Knöpfe.
 //
 // Start mit festem Mac: adb shell am start -n de.baumgartner.vr.remote/android.app.NativeActivity --es host <IP>
 #define EGL_EGLEXT_PROTOTYPES
@@ -164,6 +166,10 @@ struct App {
   int menuVersion = 0;
   bool menuKnown = false;  // der Mac kann das Menü (läuft mit --menue)
   std::vector<Entry> entries;
+  std::vector<Entry> tafel;          // was die Tafel gerade zeigt: Spiele, über dem Spiel dazu die Befehle
+  bool overlay = false;              // Tafel über dem laufenden Spiel (beide Sticks)
+  bool overlayTest = false;          // Prüfen ohne Hände: --es menuetest 1 öffnet sie einmal, sobald ein Spiel zu sehen ist
+  float menuYaw = 0, menuX = 0, menuZ = 0;  // wo die Tafel steht (LOCAL): Drehung um y, Mitte darunter
   std::string activeId, activeStatus;
   float canvasW = 3.6f, canvasDist = 2.2f, canvasRadius = 0, canvasHeight = 0;
   bool rightScreen = true, rightInput = true;
@@ -187,7 +193,7 @@ struct App {
 };
 
 // Die Tafel des Menüs: im LOCAL-Raum (Kopf beim Start bzw. nach dem Neu-Ausrichten), 1,4 m vor einem.
-constexpr int kMenuW = 1024, kMenuH = 768, kMenuTop = 110;
+constexpr int kMenuW = 1024, kMenuH = 1100, kMenuTop = 110;
 constexpr float kMenuDist = 1.4f, kMenuY = -0.05f, kMenuWidthM = 1.2f;
 constexpr float kMenuHeightM = kMenuWidthM * kMenuH / kMenuW;
 
@@ -636,6 +642,12 @@ static std::vector<std::string> split(const std::string& s, char sep) {
 
 /// Eine Wahl an den Mac: sofort so tun, als liefe sie, bis der Mac es bestätigt.
 static void choose(const std::string& id) {
+  g.overlay = false;
+  if (id == "#weiter") return;
+  if (id == "#messtafel") {
+    g.showStats = !g.showStats;
+    return;
+  }
   LOG("Menü: gewählt „%s“", id.empty() ? "(zurück ins Menü)" : id.c_str());
   g.choiceId = id;
   g.choiceAt = g.choiceSentAt = nowNs();
@@ -644,6 +656,15 @@ static void choose(const std::string& id) {
   g.activeStatus = id.empty() ? "" : "startet …";
   g.haveImage = false;
   g.net->sendSelect(id);
+}
+
+/// Eine Zeile der Tafel gewählt: das laufende Spiel noch einmal = weiterspielen.
+static void pick(const std::string& id) {
+  if (id == g.activeId) {
+    g.overlay = false;
+    return;
+  }
+  choose(id);
 }
 
 /// Linker Menü-Knopf: lang (0,8 s) = zurück ins Menü, kurz = ein Puls fürs Spiel.
@@ -699,7 +720,8 @@ static void readMenu() {
 }
 
 static float rowHeight() {
-  int n = std::max<int>(1, g.entries.size());
+  int cols = menuColumns(g.tafel.size());
+  int n = std::max<int>(1, (int(g.tafel.size()) + cols - 1) / cols);
   return std::min(78.f, float(kMenuH - kMenuTop - 70) / n);
 }
 
@@ -759,25 +781,36 @@ static int hitMenu(const XrPosef& aim, XrPosef& at) {
   float dx = vx + q.w * tx + (q.y * tz - q.z * ty);
   float dy = vy + q.w * ty + (q.z * tx - q.x * tz);
   float dz = vz + q.w * tz + (q.x * ty - q.y * tx);
+  // In den Raum der Tafel (um menuYaw gedreht, Mitte bei menuX/menuZ).
+  float c = cosf(g.menuYaw), s = sinf(g.menuYaw);
+  float ox = aim.position.x - g.menuX, oz = aim.position.z - g.menuZ;
+  float px = c * ox - s * oz, pz = s * ox + c * oz;
+  float ddx = c * dx - s * dz, ddz = s * dx + c * dz;
+  dx = ddx;
+  dz = ddz;
   if (dz > -0.05f) return -2;
-  float t = (-kMenuDist - aim.position.z) / dz;
+  float t = (-kMenuDist - pz) / dz;
   if (t < 0) return -2;
-  float x = aim.position.x + dx * t, y = aim.position.y + dy * t;
+  float x = px + dx * t, y = aim.position.y + dy * t;
   float u = x / kMenuWidthM + 0.5f, v = 0.5f - (y - kMenuY) / kMenuHeightM;
   if (u < 0 || u > 1 || v < 0 || v > 1) return -2;
-  at.orientation = {0, 0, 0, 1};
-  at.position = {x, y, -kMenuDist + 0.01f};
+  at.orientation = {0, sinf(g.menuYaw / 2), 0, cosf(g.menuYaw / 2)};
+  float lz = -kMenuDist + 0.01f;
+  at.position = {g.menuX + c * x + s * lz, y, g.menuZ - s * x + c * lz};
   float py = v * kMenuH;
   if (py < kMenuTop) return -1;
   int row = int((py - kMenuTop) / rowHeight());
-  return row < (int)g.entries.size() ? row : -1;
+  int cols = menuColumns(g.tafel.size()), perCol = (int(g.tafel.size()) + cols - 1) / cols;
+  if (row >= perCol) return -1;
+  row += std::min(cols - 1, int(u * cols)) * perCol;
+  return row < (int)g.tafel.size() ? row : -1;
 }
 
 /// Wird die Tafel gezeigt? Ohne Mac, im Menü, oder solange das gewählte Spiel noch kein Bild hat.
 static bool menuVisible() {
   if (!g.net->connected()) return true;
   if (!g.menuKnown) return false;
-  return g.activeId.empty() || !g.haveImage;
+  return g.overlay || g.activeId.empty() || !g.haveImage;
 }
 
 /// Je Bild der Brille: Zeigen, Wählen, Tafel neu zeichnen, wenn sich etwas geändert hat.
@@ -785,6 +818,12 @@ static void updateMenu(XrTime displayTime) {
   if (g.net->connected()) readMenu();
   g.cursorVisible = false;
   if (!menuVisible()) return;
+  g.tafel = g.entries;
+  if (g.overlay) {
+    g.tafel.insert(g.tafel.begin(), {"#weiter", "Weiterspielen", "beide Sticks"});
+    g.tafel.push_back({"#messtafel", g.showStats ? "Messtafel aus" : "Messtafel an", ""});
+    g.tafel.push_back({"", "Spiel beenden", "zurück zur Liste"});
+  }
   if (!g.net->connected()) {
     // Ohne Mac synchronisiert sendPose nicht — die Knöpfe hier selbst holen.
     XrActiveActionSet active{g.actionSet, XR_NULL_PATH};
@@ -812,7 +851,7 @@ static void updateMenu(XrTime displayTime) {
       g.cursorVisible = true;
       g.cursorPose = at;
       hover = row;
-      if (row >= 0 && triggerNow[i] && !g.triggerHeld[i] && g.entries[row].id != g.activeId) choose(g.entries[row].id);
+      if (row >= 0 && triggerNow[i] && !g.triggerHeld[i]) pick(g.tafel[row].id);
     }
   }
   for (int i = 0; i < 2; i++) g.triggerHeld[i] = triggerNow[i];
@@ -830,19 +869,19 @@ static void updateMenu(XrTime displayTime) {
     xrGetActionStateBoolean(g.session, &gi, &b);
     press = press || b.currentState;
   }
-  int n = g.entries.size();
+  int n = g.tafel.size();
   if (fabsf(sy) > 0.6f && !g.navHeld && n > 0) g.nav = (g.nav + (sy > 0 ? n - 1 : 1)) % n;
   g.navHeld = fabsf(sy) > 0.6f;
   if (g.nav >= n) g.nav = 0;
   if (hover < 0 && !g.cursorVisible && n > 0) hover = g.nav;
   if (hover >= 0) g.nav = hover;
-  if (press && !g.selectHeld && hover >= 0 && g.entries[hover].id != g.activeId) choose(g.entries[hover].id);
+  if (press && !g.selectHeld && hover >= 0) pick(g.tafel[hover].id);
   g.selectHeld = press;
 
   // Tafel zeichnen (nur wenn sich etwas geändert hat).
   std::vector<MenuRow> rows;
-  std::string title = "BGVR Spiele", status, activeTitle;
-  for (auto& e : g.entries) {
+  std::string title = g.overlay ? "Spiel wechseln" : "BGVR Spiele", status, activeTitle;
+  for (auto& e : g.tafel) {
     rows.push_back({e.title, e.hint, e.id == g.activeId});
     if (e.id == g.activeId) activeTitle = e.title;
   }
@@ -850,6 +889,8 @@ static void updateMenu(XrTime displayTime) {
     title = "Suche den Mac …";
     rows.clear();
     status = "Läuft der Dienst bgvr-host am Mac? Gleiches WLAN?";
+  } else if (g.overlay) {
+    status = "Zeigen + Abzug wählt   ·   beide Sticks = weiterspielen";
   } else if (!g.activeId.empty()) {
     status = activeTitle + ": " + g.activeStatus + "   ·   Menü-Knopf links lang = zurück";
   } else if (!g.rightScreen) {
@@ -861,6 +902,7 @@ static void updateMenu(XrTime displayTime) {
   }
   std::string key = title + "|" + status + "|" + std::to_string(hover);
   for (auto& r : rows) key += "|" + r.title + r.hint + (r.active ? "*" : "");
+  key += g.overlay ? "|o" : "";
   if (key == g.menuDrawn && g.menuReady) return;
   std::vector<uint8_t> px;
   if (!drawMenu(g.android, title, rows, hover, status, kMenuW, kMenuH, kMenuTop, int(rowHeight()), px)) return;
@@ -892,6 +934,21 @@ static void updateMenu(XrTime displayTime) {
     xrReleaseSwapchainImage(g.cursorChain.handle, &ri);
   }
   g.menuReady = true;
+}
+
+/// Tafel über dem Spiel öffnen: 1,4 m vor dem Blick (nur Drehung um y), auf Kopfhöhe.
+static void openOverlay(XrTime displayTime) {
+  XrSpaceLocation hl{XR_TYPE_SPACE_LOCATION};
+  xrLocateSpace(g.view, g.local, displayTime, &hl);
+  if (!(hl.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) return;
+  const auto& q = hl.pose.orientation;
+  // Blickrichtung (−z gedreht) in der Ebene: Gieren.
+  float fx = -2 * (q.x * q.z + q.w * q.y), fz = -(1 - 2 * (q.x * q.x + q.y * q.y));
+  g.menuYaw = atan2f(-fx, -fz);
+  g.menuX = hl.pose.position.x;
+  g.menuZ = hl.pose.position.z;
+  g.nav = 0;  // „Weiterspielen“
+  LOG("Menü über dem Spiel (beide Sticks)");
 }
 
 static void sendPose(XrTime displayTime, const XrView* views) {
@@ -991,8 +1048,27 @@ static void sendPose(XrTime displayTime, const XrView* views) {
   // Menü-Knopf kurz gedrückt: ein kurzer Puls als Knopf 2 der linken Hand (das Spiel bekommt z. B. Esc).
   p.hands[0].buttons[2] = nowNs() < g.menuTapUntil ? 1.f : 0.f;
   bool both = p.hands[0].buttons[3] > 0.5f && p.hands[1].buttons[3] > 0.5f;
-  if (both && !g.toggleHeld) g.showStats = !g.showStats;
+  if (g.overlayTest && g.menuKnown && !g.activeId.empty() && g.haveImage) {
+    g.overlayTest = false;
+    g.overlay = true;
+    openOverlay(displayTime);
+  }
+  if (both && !g.toggleHeld) {
+    if (g.menuKnown && !g.activeId.empty() && g.haveImage) {
+      g.overlay = !g.overlay;
+      if (g.overlay) openOverlay(displayTime);
+    } else if (!g.menuKnown) {
+      g.showStats = !g.showStats;  // Mac ohne Menü: wie früher die Messtafel
+    }
+  }
   g.toggleHeld = both;
+  // Solange die Tafel über dem Spiel liegt, bekommt das Spiel keine Knöpfe und Sticks
+  // (sonst schießt der Abzug beim Wählen); die Hände bewegen sich weiter.
+  if (g.overlay || (both && g.menuKnown))
+    for (auto& h : p.hands) {
+      for (auto& b : h.buttons) b = 0;
+      for (auto& a : h.axes) a = 0;
+    }
   p.sendNs = nowNs();
   g.sent[p.seq & 1023] = {p.sendNs, displayTime, displayTime - xrNow(p.sendNs)};
   g.net->sendPose(p);
@@ -1186,8 +1262,8 @@ static void frame() {
     menuQuad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
     menuQuad.subImage.swapchain = g.menuChain.handle;
     menuQuad.subImage.imageRect = {{0, 0}, {g.menuChain.w, g.menuChain.h}};
-    menuQuad.pose.orientation.w = 1;
-    menuQuad.pose.position = {0, kMenuY, -kMenuDist};
+    menuQuad.pose.orientation = {0, sinf(g.menuYaw / 2), 0, cosf(g.menuYaw / 2)};
+    menuQuad.pose.position = {g.menuX - sinf(g.menuYaw) * kMenuDist, kMenuY, g.menuZ - cosf(g.menuYaw) * kMenuDist};
     menuQuad.size = {kMenuWidthM, kMenuHeightM};
     layers.push_back((XrCompositionLayerBaseHeader*)&menuQuad);
     if (g.cursorVisible) {
@@ -1276,6 +1352,7 @@ void android_main(android_app* app) {
   g.net = new Net(onFrame);
   std::string host = intentString(app, "host");
   g.showStats = intentString(app, "stats") != "0";
+  g.overlayTest = intentString(app, "menuetest") == "1";
   std::string latch = intentString(app, "latch");
   if (!latch.empty()) g.latchMs = atof(latch.c_str());
   if (intentString(app, "wifilock") != "0")

@@ -29,12 +29,24 @@ Mac: bgvr-host --menue (launchd)
   → Bildquelle des Profils (window, display, gmod, test), Eingabe-Belegung des Profils
   → MENU mit „aktiv <id> <Status>“; sobald Bilder fließen, verschwindet die Tafel
 Quest: linker Menü-Knopf lang (0,8 s) → SELECT "" → Spiel wird beendet, Tafel kommt wieder
+Quest: beide Sticks drücken → Tafel über dem laufenden Spiel („Spiel wechseln“)
 ```
+
+- **Beide Sticks drücken** (14.12.2026): Die Tafel erscheint über dem laufenden
+  Spiel, 1,4 m vor dem Blick (Gieren des Kopfes, nicht des Startpunkts). Oben
+  „Weiterspielen“, dann alle Spiele (das laufende markiert, es zu wählen heißt
+  ebenfalls weiterspielen), unten „Messtafel an/aus“ und „Spiel beenden“.
+  Nochmal beide Sticks schließt sie. Solange sie offen ist, schickt die App dem
+  Mac Knöpfe und Sticks als null, das Spiel schießt also nicht beim Wählen.
+  Ab 15 Zeilen zwei Spalten ohne Hinweiszeilen. Ohne Menü-Host schalten beide
+  Sticks wie früher die Messtafel. Prüfen ohne Hände:
+  `am start … --es menuetest 1` öffnet sie einmal, sobald ein Spiel zu sehen ist.
 
 - **Protokoll:** zwei neue Pakete in `protocol.h`/`Protocol.swift` (`kMenu = 9`,
   `kSelect = 10`), beide reiner Text. MENU: Zeilen `aktiv\t<id>\t<status>`,
   `leinwand\t<breite>\t<abstand>\t<radius>\t<höhe>`, `rechte\t<bildschirm>\t<bedienung>`,
-  `spiel\t<id>\t<titel>\t<hinweis>` (höchstens ein Paket, ≈ 1180 B). Ein Host
+  `spiel\t<id>\t<titel>\t<hinweis>` (höchstens ein Paket bis 8000 B, im WLAN fragmentiert; bis 14.12. waren es 1180 B,
+  und ab dem 14. Spiel fiel der Rest still weg). Ein Host
   ohne `--menue` schickt kein MENU — dann verhält sich die App wie vorher
   (zeigt gleich das Bild).
 - **Tafel:** Quad-Ebene im LOCAL-Raum (Kopf beim Start; System-Neuausrichten

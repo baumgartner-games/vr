@@ -304,7 +304,7 @@ Quest: native/quest-client (NativeActivity, C++, OpenXR, GLES)     Mac: native/m
   Terminal; `--list-windows` zeigt, was es gibt.
 - **WLAN:** Die App hält eine `WIFI_MODE_FULL_LOW_LATENCY`-Sperre (kein
   Stromsparen des WLANs, solange sie vorne ist), die Pakete tragen DSCP 46.
-- **Statistik:** kleine Tafel unten im Blick (beide Sticks drücken schaltet um,
+- **Statistik:** kleine Tafel unten im Blick (an/aus über die Tafel „Spiel wechseln“, beide Sticks; ohne Menü-Host schalten beide Sticks direkt,
   `--es stats 0` aus), dieselbe Zeile in `adb logcat -s BGVR` und im Terminal
   des Hosts (`[quest] …`).
 

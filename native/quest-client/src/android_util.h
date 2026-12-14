@@ -20,5 +20,7 @@ struct MenuRow {
   std::string title, hint;
   bool active = false;
 };
+/// Ab 15 Zeilen zwei Spalten (dann ohne Hinweiszeilen).
+inline int menuColumns(size_t rows) { return rows > 14 ? 2 : 1; }
 bool drawMenu(android_app* app, const std::string& title, const std::vector<MenuRow>& rows, int hover,
               const std::string& status, int w, int h, int rowTop, int rowH, std::vector<uint8_t>& rgba);

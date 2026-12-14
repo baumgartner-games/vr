@@ -158,14 +158,19 @@ bool drawMenu(android_app* app, const std::string& title, const std::vector<Menu
   float pad = w * 0.04f;
   text(title, pad, rowTop * 0.62f, rowTop * 0.42f, (jint)0xFFFFFFFF, true);
   rect(pad, rowTop - 6.f, w - pad, rowTop - 4.f, (jint)0xFF3A4560);
+  // Viele Zeilen: zwei Spalten (menuColumns), die zweite beginnt bei der Hälfte.
+  int cols = menuColumns(rows.size()), perCol = (int(rows.size()) + cols - 1) / cols;
+  float colW = (w - pad) / cols;
   for (size_t i = 0; i < rows.size(); i++) {
-    float y0 = rowTop + rowH * float(i);
-    if (int(i) == hover) rect(pad * 0.5f, y0 + 3, w - pad * 0.5f, y0 + rowH - 3, (jint)0xFF2F6FDE);
-    else if (rows[i].active) rect(pad * 0.5f, y0 + 3, w - pad * 0.5f, y0 + rowH - 3, (jint)0xFF2A3A30);
-    bool hasHint = !rows[i].hint.empty();
-    text(rows[i].title + (rows[i].active ? "   (läuft)" : ""), pad, y0 + rowH * (hasHint ? 0.5f : 0.64f),
+    int c = int(i) / perCol;
+    float y0 = rowTop + rowH * float(int(i) % perCol);
+    float x0 = pad * 0.5f + c * colW, x1 = x0 + colW - pad * 0.5f, tx = x0 + pad * 0.5f;
+    if (int(i) == hover) rect(x0, y0 + 3, x1, y0 + rowH - 3, (jint)0xFF2F6FDE);
+    else if (rows[i].active) rect(x0, y0 + 3, x1, y0 + rowH - 3, (jint)0xFF2A3A30);
+    bool hasHint = !rows[i].hint.empty() && cols == 1;
+    text(rows[i].title + (rows[i].active ? "   (läuft)" : ""), tx, y0 + rowH * (hasHint ? 0.5f : 0.64f),
          rowH * 0.38f, (jint)0xFFFFFFFF, true);
-    if (hasHint) text(rows[i].hint, pad, y0 + rowH * 0.85f, rowH * 0.25f, (jint)(int(i) == hover ? 0xFFDDE6FF : 0xFF9AA4B8), false);
+    if (hasHint) text(rows[i].hint, tx, y0 + rowH * 0.85f, rowH * 0.25f, (jint)(int(i) == hover ? 0xFFDDE6FF : 0xFF9AA4B8), false);
   }
   text(status, pad, h - rowTop * 0.35f, rowTop * 0.3f, (jint)0xFFFFD27A, false);
   if (e.failed()) return false;
