@@ -223,7 +223,7 @@ local function update()
   local ly = vr.hands[1] and vr.hands[1].axes[4] or 0
   if math.abs(lx) > 0.15 or math.abs(ly) > 0.15 then
     local yawAng = Angle(0, vr.head.ang.y, 0)
-    local speed = STICK_SPEED * (pressed(1, 2) and 1.8 or 1)
+    local speed = STICK_SPEED * ((lx * lx + ly * ly) > 0.9 and 1.8 or 1)
     local move = (yawAng:Forward() * -ly + yawAng:Right() * lx) * speed * dt
     vr.anchor = vr.anchor + Vector(move.x, move.y, 0)
   end
@@ -240,13 +240,49 @@ local function update()
   end
 end
 
+-- **Zweihändig** (wie in Half-Life: Alyx): Greift die linke Hand den Vordergriff einer langen
+-- Waffe (linker Griff nahe vor der rechten Hand), zielt die Waffe von der rechten zur linken Hand.
+local TWO_HANDED = {
+  weapon_smg1 = true, weapon_ar2 = true, weapon_shotgun = true, weapon_crossbow = true,
+  weapon_rpg = true, weapon_annabelle = true,
+}
+local FOREGRIP = 14   -- Einheiten vor der rechten Hand liegt der Vordergriff
+local FOREGRIP_REACH = 10
+
+local function twoHandWeapon(ply)
+  local wep = IsValid(ply) and ply:GetActiveWeapon()
+  return IsValid(wep) and TWO_HANDED[wep:GetClass()] or false
+end
+
+local function nearForegrip(right, left)
+  return right and right.valid and left and left.valid
+    and left.pos:Distance(right.pos + right.ang:Forward() * FOREGRIP) < FOREGRIP_REACH
+end
+vr.nearForegrip = nearForegrip
+
+-- Blick- und Zielwinkel der Waffe: rechte Hand, zweihändig von rechts nach links.
+local function aimAngle(ply)
+  local right, left = vr.hands[2], vr.hands[1]
+  if not right or not right.valid then return nil end
+  if vr.twoHanding and left and left.valid and twoHandWeapon(ply) then
+    local dir = left.pos - right.pos
+    if dir:LengthSqr() > 4 then
+      local a = dir:Angle()
+      a.r = right.ang.r
+      return a
+    end
+  end
+  return right.ang
+end
+vr.aimAngle = aimAngle
+
 -- **Die Mündung**: Ursprung von Schuss und Zielstrahl. Am liebsten der Anhängepunkt „muzzle“
 -- des ViewModels (das hängt per CalcViewModelView an der Hand, unten), solange er plausibel nah
 -- an der Hand liegt; sonst ein Stück vor der Hand auf ihrer Zeigerichtung. Die Richtung ist
 -- immer die der Hand — so zeigen Laser und Kugel auf dasselbe.
 local MUZZLE_FALLBACK = 8   -- Einheiten (≈ Zoll) vor der Hand
 local function muzzle(ply, right)
-  local dir = right.ang:Forward()
+  local dir = (aimAngle(ply) or right.ang):Forward()
   local wep = IsValid(ply) and ply:GetActiveWeapon()
   local vm = IsValid(ply) and ply:GetViewModel()
   if cvVm:GetBool() and IsValid(wep) and IsValid(vm) then
@@ -278,7 +314,7 @@ hook.Add("CreateMove", "bgvr", function(cmd)
   local ply = LocalPlayer()
   if not IsValid(ply) then return end
   local right = vr.hands[2]
-  local aimAng = (right and right.valid and right.ang) or vr.head.ang
+  local aimAng = aimAngle(ply) or vr.head.ang
   local view = Angle(aimAng.p, aimAng.y, 0)
   cmd:SetViewAngles(view)
   if right and right.valid then sendMuzzle(ply, right) end
@@ -286,7 +322,9 @@ hook.Add("CreateMove", "bgvr", function(cmd)
   -- Die Figur läuft dem Kopf hinterher (in 0,1 s), dazu der Stick.
   local p = ply:GetPos()
   local want = Vector(vr.head.pos.x - p.x, vr.head.pos.y - p.y, 0) / 0.1
-  local maxSpeed = pressed(1, 2) and 400 or 250
+  local lx, ly = vr.hands[1] and vr.hands[1].axes[3] or 0, vr.hands[1] and vr.hands[1].axes[4] or 0
+  local sprint = (lx * lx + ly * ly) > 0.9
+  local maxSpeed = sprint and 400 or 250
   if want:Length() > maxSpeed then want = want:GetNormalized() * maxSpeed end
   if want:Length() < 8 then want = Vector(0, 0, 0) end
   local yawView = Angle(0, view.y, 0)
@@ -298,9 +336,12 @@ hook.Add("CreateMove", "bgvr", function(cmd)
   if pressed(2, 1) then buttons = bit.bor(buttons, IN_ATTACK) end
   local wep = ply:GetActiveWeapon()
   local gravity = IsValid(wep) and wep:GetClass() == "weapon_physcannon"
-  if pressed(2, 2) then buttons = bit.bor(buttons, gravity and IN_ATTACK2 or IN_USE) end
+  -- Rechter Griff: was die Hand hält, hält sie (bgvr_haende); sonst wie gewohnt benutzen/aufheben.
+  if pressed(2, 2) and not (vr.grab and vr.grab[2]) then
+    buttons = bit.bor(buttons, gravity and IN_ATTACK2 or IN_USE)
+  end
   if pressed(1, 1) then buttons = bit.bor(buttons, IN_ATTACK2) end
-  if pressed(1, 2) then buttons = bit.bor(buttons, IN_SPEED) end
+  if sprint then buttons = bit.bor(buttons, IN_SPEED) end
   if pressed(2, 5) then buttons = bit.bor(buttons, IN_JUMP) end
   if pressed(2, 4) then buttons = bit.bor(buttons, IN_RELOAD) end
   local ry = right and right.axes[4] or 0
@@ -334,7 +375,7 @@ hook.Add("CalcViewModelView", "bgvr", function(wep, vm, oldPos, oldAng, pos, ang
   if not vr.active or not cvVm:GetBool() then return end
   local right = vr.hands[2]
   if not right or not right.valid then return end
-  local a = right.ang
+  local a = aimAngle(LocalPlayer()) or right.ang
   -- Die Modelle von HL2 hängen unten rechts vor dem Auge; um so viel zurück, dass der Griff in der Hand liegt.
   local p = right.pos - a:Forward() * 6 - a:Right() * 4 + a:Up() * 5
   return p, a
