@@ -1926,6 +1926,11 @@ im Spiel also zwei Kacheln —, und in eine
   Reaktor (A) oder Rechenkern (B) legen oder alle ausschalten; langer Gang mit
   Fenstern ins All, hohe Halle mit Galerie, Wartungsschächte, Decken überall.
   Ausführlich: [Orbitwerk](./orbitwerk.md).
+- **Bunker Kobalt** (`worlds/shooter/`, `#bunker`, Dezember 2026): ein
+  Einsatz-Shooter in einer geheimen Anlage im Berg, im Stil der Shooter aus
+  den Neunzigern. Daten am Hauptrechner im Serverraum holen und zurück zum
+  Lastenaufzug; Wachen gehen Streife, schlagen Alarm, verfolgen und suchen
+  Deckung; Schwierigkeit leicht bis Elite. Ausführlich: [Bunker Kobalt](./bunker.md).
 - **Klettern** (`worlds/climb/`, Zone der Testwelt in `test/zones/climb.ts`):
   die Stelle, an der der **Greifknopf etwas anderes tut**. Überall sonst nimmt
   Greifen ein Ding in die Hand; hier hängt es den ganzen Spieler an die Wand.

@@ -191,6 +191,8 @@ Stichpunkten).
 
 - **[Orbitwerk](docs/agents/orbitwerk.md)** (`#orbitwerk`, alt `#wuestenhof`) — Taktischer Shooter auf einer Raumstation (Nachfolger des Wüstenhofs): Brücke und Hangar als Lager, Reaktor (A) und Rechenkern (B), Fernsichtgang mit Fenstern ins All, hohe Halle mit Galerie, Rampe und Treppe, Wartungsschächte, Schotts, Decken mit Lichtleisten, Deckung als Spielelemente. Pistole gegen fünf Bots, Sprengladung legen (auch die Mitspieler) oder alle ausschalten.
   Darin: Die Karte · Eine Runde · Die Bots · Anzeige und Steuerung · Licht und Bildrate · Test · Offen · Was wo liegt.
+- **[Bunker Kobalt](docs/agents/bunker.md)** (`#bunker`) — Einsatz-Shooter in einer geheimen Anlage im Berg, eigene Karte im Stil der Neunziger (keine Nachbildung): Flure, Labor, Büro, Wachstube, Lager, Serverraum, hohe Tankhalle mit Galerie und Leitstand, Lüftungskanal. Daten holen, zurück zum Aufzug. Wachen mit Streife, Alarm, Verfolgen und Deckung (`ShooterBots`), vier Schwierigkeiten.
+  Darin: Die Karte · Der Einsatz · Die Wachen · Schwierigkeit · Test · Offen · Was wo liegt.
 - **[Hexland](docs/agents/hexland.md)** (`#hexland`) — Ein _Dorfromantik_-Klon aus den Kacheln von `medieval-hexagon`: Partie wie im Brettspiel (45 Kacheln, 25 Aufträge, drei offene Aufträge mit genauer Zielgröße, Flaggen, längster Fluss und Weg) oder Kreativ-Modus mit Kachel-Katalog, eigener Menü-Reiter (`World.menuTab`). Brille: Weltbau, der skaliert; am Schirm nur von oben (`World.onlyTopDown`), ohne Figur, Leiste ⟲ ✓ ⟳, Gesten zum Neigen und Drehen; alles ebenerdig.
   Darin: Das Spiel (Partie, Kreativ-Modus, der Reiter) · Bedienung — eine für alle Ansichten · Wie es gebaut ist · Offen.
 
