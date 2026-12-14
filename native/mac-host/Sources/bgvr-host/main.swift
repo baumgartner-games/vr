@@ -425,6 +425,9 @@ final class HostLoop {
   func report() {
     // Ruhendes Fenster: einmal je Sekunde das letzte Bild, damit eine neue Brille etwas sieht.
     if let source, !source.poseDriven, let last = lastWindowFrame, monoNs() - last.readyNs > 1_000_000_000 {
+      // Als Schlüsselbild: ging das erste Bild eines ruhenden Titelbildschirms verloren (LIMBO,
+      // Starbound), zeigte die Quest sonst weiter das Bild des vorigen Spiels (14.12.2026).
+      encoder.requestKey()
       resendWindowFrame()
     }
     defer {
