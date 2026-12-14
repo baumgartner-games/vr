@@ -138,12 +138,19 @@ final class GameRunner {
 
   // MARK: - Vorne?
 
+  /// Das Programm des Spiels: zuerst nach Programmpfad (`prozess`), sonst nach Namen — nie ein
+  /// Hilfsprozess von macOS („ThemeWidgetControlViewService (Stardew Valley)“ hat den Namen im Titel).
+  private func matches(_ a: NSRunningApplication, _ p: GameProfile) -> Bool {
+    if let proc = p.prozess, let path = a.executableURL?.path { return path.contains(proc) }
+    guard a.activationPolicy != .prohibited, let w = p.fenster?.lowercased(),
+      let name = a.localizedName?.lowercased()
+    else { return false }
+    return name.contains(w)
+  }
+
   private func app(for p: GameProfile) -> NSRunningApplication? {
-    NSWorkspace.shared.runningApplications.first { a in
-      if let proc = p.prozess, let path = a.executableURL?.path, path.contains(proc) { return true }
-      if let w = p.fenster?.lowercased(), let name = a.localizedName?.lowercased(), name.contains(w) { return true }
-      return false
-    }
+    let apps = NSWorkspace.shared.runningApplications.filter { matches($0, p) }
+    return apps.first { $0.activationPolicy == .regular } ?? apps.first
   }
 
   /// Nach dem Start einige Male versuchen, das Spiel nach vorne zu holen (Tasten gehen nur dorthin).
@@ -163,9 +170,21 @@ final class GameRunner {
       return
     }
     let front = NSWorkspace.shared.frontmostApplication
-    if gamePid == 0 || front?.processIdentifier != gamePid {
+    if let front, matches(front, p) {
+      gamePid = front.processIdentifier
+    } else if gamePid == 0 || NSRunningApplication(processIdentifier: gamePid) == nil {
       gamePid = app(for: p)?.processIdentifier ?? 0
     }
     gameFront = gamePid != 0 && front?.processIdentifier == gamePid
+    // Wer in der Brille spielt, sieht den Mac nicht: rutscht das Spiel nach hinten (Dialog, anderes
+    // Programm), alle 3 s wieder nach vorne holen — sonst gehen keine Tasten hinaus (14.12.2026).
+    if !gameFront, gamePid != 0, monoNs() - lastActivateNs > 3_000_000_000,
+      let app = NSRunningApplication(processIdentifier: gamePid)
+    {
+      lastActivateNs = monoNs()
+      app.activate(options: [])
+      print("[spiele] \(p.titel) wieder nach vorne (vorne war: \(front?.localizedName ?? "?"))")
+    }
   }
+  private var lastActivateNs: UInt64 = 0
 }
