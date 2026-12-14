@@ -15,6 +15,34 @@ final class GameRunner {
     self.profiles = profiles
   }
 
+  /// Vom Host gestartete Spiele (Profil, Startzeit) und das gewählte. Wer schnell umschaltet, wählt
+  /// weiter, bevor das vorige Spiel einen Prozess hat; es kam dann später im Hintergrund hoch und
+  /// lief neben dem nächsten weiter (14.12.2026: Gang Beasts, Starbound, Stardew neben Garry's Mod,
+  /// das dadurch 20 statt 150 Bilder/s schaffte). Darum räumt `sweep` nicht gewählte ab, die bis
+  /// drei Minuten nach ihrem Start noch auftauchen. Spiele, die man selbst am Mac startet, bleiben.
+  private var launched: [String: (profile: GameProfile, at: Date)] = [:]
+  private var current: String?
+  private var currentProc: String?
+  private var sweeping = false
+
+  private func sweep() {
+    for (id, entry) in launched where id != current {
+      let proc = entry.profile.prozess
+      if let proc, proc != currentProc, GameRunner.running(proc) {
+        print("[spiele] \(entry.profile.titel) nicht mehr gewählt, beende")
+        stopSync(entry.profile, keepLauncher: true)
+      }
+      if Date().timeIntervalSince(entry.at) > 180 { launched[id] = nil }
+    }
+    guard !launched.isEmpty else { sweeping = false; return }
+    queue.asyncAfter(deadline: .now() + 2) { self.sweep() }
+  }
+
+  private func noteLaunch(_ p: GameProfile) {
+    launched[p.id] = (p, Date())
+    if !sweeping { sweeping = true; queue.asyncAfter(deadline: .now() + 2) { self.sweep() } }
+  }
+
   /// Prozesse, deren **Programmpfad** `pattern` enthält. Nicht die ganze Kommandozeile (`pgrep -f`):
   /// die träfe auch jede Shell, in deren Befehl der Pfad vorkommt — und `pkill` beendete sie mit.
   /// Prozesse, deren Programmpfad `pattern` enthält. Echter Pfad über proc_pidpath — `ps -o comm`
@@ -52,6 +80,9 @@ final class GameRunner {
   /// Start abgeschickt ist (das Fenster kommt später).
   func start(_ next: GameProfile, previous: GameProfile?, done: @escaping (String?) -> Void) {
     queue.async {
+      self.current = next.id
+      self.currentProc = next.prozess
+      if self.launched[next.id] != nil { self.launched[next.id]?.at = Date() }
       // Gleiches Spiel, anderer Inhalt (Garry's Mod: andere Karte) → umschalten statt neu starten.
       if let prev = previous, let proc = prev.prozess, proc == next.prozess, let sw = next.umschalten,
         GameRunner.running(proc)
@@ -62,6 +93,7 @@ final class GameRunner {
         return
       }
       if let prev = previous, prev.id != next.id { self.stopSync(prev) }
+      self.noteLaunch(next)
       if let proc = next.prozess, GameRunner.running(proc) {
         print("[spiele] \(next.titel) läuft schon")
         self.focusSoon(next)
@@ -106,15 +138,21 @@ final class GameRunner {
   }
 
   func stop(_ p: GameProfile) {
-    queue.async { self.stopSync(p) }
+    queue.async {
+      self.current = nil
+      self.currentProc = nil
+      self.stopSync(p)
+    }
   }
 
   /// Das Startskript (wartet, bis das Spiel geladen ist) — beim Zurück mit beenden.
   private var launcher: Process?
 
-  private func stopSync(_ p: GameProfile) {
-    if let l = launcher, l.isRunning { l.terminate() }
-    launcher = nil
+  private func stopSync(_ p: GameProfile, keepLauncher: Bool = false) {
+    if !keepLauncher {
+      if let l = launcher, l.isRunning { l.terminate() }
+      launcher = nil
+    }
     guard let proc = p.prozess, GameRunner.running(proc) else { return }
     print("[spiele] beende \(p.titel)")
     for pid in GameRunner.pids(proc) { kill(pid, SIGTERM) }
