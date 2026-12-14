@@ -177,7 +177,6 @@ final class InputMapper {
     let at = CGPoint(x: r.minX + CGFloat(u) * r.width, y: r.minY + CGFloat(v) * r.height)
     let now = Date()
     defer { pointSeen = now }
-    if let last = mousePos, abs(last.x - at.x) < 0.5, abs(last.y - at.y) < 0.5 { return }
     // Spiele mit eigenem Mauszeiger (ETS2) zählen nur die Deltas zusammen. Beginnt der Zeiger
     // neu, schiebt ein großes Delta ihren Zeiger erst in die linke obere Ecke; danach stimmt
     // das Delta ab der Ecke genau mit der Position überein (14.12.2026).
@@ -189,11 +188,15 @@ final class InputMapper {
       cornerAt = now
     }
     // 50 ms (einige Spielbilder) in der Ecke bleiben, sonst fasst das Spiel beide Züge zusammen.
+    // Danach noch 40 ms am Ziel ohne Klick: Menüs wie Borderlands' Scaleform müssen das
+    // Element erst unter dem Zeiger sehen, sonst geht der erste Klick ins Leere.
     if let c = cornerAt {
-      if now.timeIntervalSince(c) < 0.05 { calibrating = true; return }
-      cornerAt = nil
+      let t = now.timeIntervalSince(c)
+      if t < 0.05 { calibrating = true; return }
+      if t < 0.09 { calibrating = true } else { cornerAt = nil }
     }
     let from = mousePos!
+    if abs(from.x - at.x) < 0.5, abs(from.y - at.y) < 0.5 { return }
     mousePos = at
     moveMouse(to: at, dx: at.x - from.x, dy: at.y - from.y)
   }
