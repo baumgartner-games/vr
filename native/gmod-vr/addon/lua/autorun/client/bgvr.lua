@@ -28,6 +28,8 @@ local cvStrip = CreateClientConVar("bgvr_strip", "1", false, false, "Posenstreif
 local cvLaser = CreateClientConVar("bgvr_laser", "1", false, false, "Zielstrahl aus der rechten Hand")
 local cvFovDeg = CreateClientConVar("bgvr_fovdeg", "0", false, false, "Nur zum Prüfen: fov fest vorgeben")
 local cvVm = CreateClientConVar("bgvr_viewmodel", "1", false, false, "Waffe an der rechten Hand zeigen")
+local cvTilt = CreateClientConVar("bgvr_test_neigung", "0", false, false,
+  "Nur zum Prüfen mit liegender Brille: Blick um so viele Grad nach unten kippen")
 
 local vr = {
   active = false,
@@ -76,7 +78,10 @@ local function worldAng(qx, qy, qz, qw)
   local rot = Angle(0, vr.yaw, 0)
   f:Rotate(rot)
   u:Rotate(rot)
-  return f:AngleEx(u)
+  local a = f:AngleEx(u)
+  local tilt = cvTilt:GetFloat()
+  if tilt ~= 0 then a:RotateAroundAxis(a:Right(), -tilt) end
+  return a
 end
 
 -- Den Quest-Raum so legen, dass der Kopf über der Figur steht und nach `yaw` blickt.
@@ -104,8 +109,9 @@ local function unpackPose(t)
   local i = 10
   local tx, ty = 0, 0
   for e = 1, 2 do
-    vr.eyes[e] = { pos = worldPos(t[i], t[i + 1], t[i + 2]), ang = worldAng(t[i + 3], t[i + 4], t[i + 5], t[i + 6]) }
     local l, r, u, d = t[i + 7], t[i + 8], t[i + 9], t[i + 10]
+    vr.eyes[e] = { pos = worldPos(t[i], t[i + 1], t[i + 2]), ang = worldAng(t[i + 3], t[i + 4], t[i + 5], t[i + 6]),
+      tl = math.tan(-l), tr = math.tan(r), tu = math.tan(u), td = math.tan(-d) }
     tx = math.max(tx, math.tan(-l), math.tan(r))
     ty = math.max(ty, math.tan(u), math.tan(-d))
     i = i + 11
@@ -334,18 +340,27 @@ hook.Add("CalcViewModelView", "bgvr", function(wep, vm, oldPos, oldAng, pos, ang
   return p, a
 end)
 
--- Sichtfeld je Auge: symmetrisch, so groß, dass das Sichtfeld der Quest ganz drin ist.
--- Der Host rechnet dasselbe aus Fenstergröße und denselben Posen (GmodSource.swift).
-local function fov()
-  local w, h = ScrW() / 2, ScrH()
-  local a = w / h
-  local tx, ty = vr.wantTanX or 1, vr.wantTanY or 1
-  ty = math.max(ty, tx / a)
-  vr.tanX, vr.tanY = ty * a, ty
-  -- render.RenderView nimmt „fov“ als waagerechtes Sichtfeld genau dieses Ausschnitts (anders als
-  -- die Spielersicht ohne 4:3-Umrechnung), nachgemessen mit bgvr_fovmarker.
-  if cvFovDeg:GetFloat() > 0 then return cvFovDeg:GetFloat(), a end
-  return math.deg(2 * math.atan(vr.tanX)), a
+-- Sichtfeld je Auge: genau das (asymmetrische) der Quest. Source rechnet einen symmetrischen
+-- Kegel (fov waagerecht, aspect) und schneidet mit offcenter (in Pixeln des Ausschnitts w × h,
+-- laut Wiki „top“ und „bottom“ vertauscht: top = wo die Unterkante beginnt, natürlich 0) den Ausschnitt
+-- heraus — so landet jedes Pixel im sichtbaren Bereich (symmetrisch verschenkte man ≈ 25 %).
+-- Der Host gibt der Quest dieselben Augen zurück (GmodSource.swift). bgvr_symmetrisch 1: wie früher.
+local cvSym = CreateClientConVar("bgvr_symmetrisch", "0", false, false, "Sichtfeld symmetrisch (alt)")
+local function eyeView(eye, ew, h)
+  if cvSym:GetBool() then
+    local w, h = ScrW() / 2, ScrH()
+    local a = w / h
+    local ty = math.max(vr.wantTanY or 1, (vr.wantTanX or 1) / a)
+    vr.tanX, vr.tanY = ty * a, ty
+    return math.deg(2 * math.atan(vr.tanX)), a, nil
+  end
+  local W, H = math.max(eye.tl, eye.tr), math.max(eye.tu, eye.td)
+  vr.tanX, vr.tanY = W, H
+  -- Anteile des symmetrischen Kegels (0 = links/unten, 1 = rechts/oben) → Pixel des Ausschnitts.
+  -- Der volle Kegel (fov waagerecht, aspect = W/H) läge über ew × h; offcenter wählt den Teil.
+  local l, r = (W - eye.tl) / (2 * W), (W + eye.tr) / (2 * W)
+  local b, t = (H - eye.td) / (2 * H), (H + eye.tu) / (2 * H)
+  return math.deg(2 * math.atan(W)), W / H, { left = l * ew, right = r * ew, top = b * h, bottom = t * h }
 end
 
 local function drawStrip()
@@ -370,16 +385,19 @@ hook.Add("RenderScene", "bgvr", function(origin, angles, fovIn)
   update()
   if not vr.active or not vr.head or rendering then return end
   rendering = true
-  local fovDeg, aspect = fov()
   local w, h = ScrW(), ScrH()
+  local fovDeg
   local ew = math.floor(w / 2)
   render.Clear(0, 0, 0, 255, true, true)
   for e = 1, 2 do
     local eye = vr.eyes[e]
+    local aspect, offcenter
+    fovDeg, aspect, offcenter = eyeView(eye, ew, h)
+    if cvFovDeg:GetFloat() > 0 then fovDeg = cvFovDeg:GetFloat() end
     render.RenderView({
       origin = eye.pos, angles = eye.ang,
       x = (e - 1) * ew, y = 0, w = ew, h = h,
-      fov = fovDeg, aspect = aspect,
+      fov = fovDeg, aspect = aspect, offcenter = offcenter,
       viewmodelfov = fovDeg,
       drawhud = false, drawmonitors = true, drawviewmodel = cvVm:GetBool(),
       znear = 2, znearviewmodel = 1,
@@ -444,9 +462,11 @@ hook.Add("PostDrawTranslucentRenderables", "bgvr_fovmarker", function(depth, sky
   local o, a = EyePos(), EyeAngles()
   local t = math.tan(math.rad(30))
   render.SetMaterial(spriteMat)
+  cam.IgnoreZ(true)  -- auch hinter Wänden sichtbar
   for _, d in ipairs({ a:Forward(), a:Forward() + a:Right() * t, a:Forward() + a:Up() * t }) do
     render.DrawSprite(o + d * 200, 12, 12, Color(255, 0, 255))
   end
+  cam.IgnoreZ(false)
 end)
 
 print("[bgvr] geladen — wartet auf Posen vom Mac-Host (UDP 47801)")

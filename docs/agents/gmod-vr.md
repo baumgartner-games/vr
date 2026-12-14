@@ -241,6 +241,75 @@ es fühlt sich direkt an; Hände, Laufen und Spielgeschehen hängen ≈ 45 ms na
 | `native/gmod-vr/quest-nachstellen.py` | Quest nachstellen, Zahlen und H.264-Mitschnitt |
 | `native/mac-host/Sources/bgvr-host/GmodSource.swift` | Bildquelle `gmod`: Posen weiterreichen, Fenster aufnehmen, Streifen lesen, Augen dazu |
 
+## Schärfe: 3840 × 1920 auf einem virtuellen Bildschirm (13.12.2026)
+
+Mit 1920 × 960 (960² je Auge bei 110°, ≈ 9 Pixel je Grad) war es in der Brille „viel zu pixelig“.
+Das Fenster ist jetzt größer (bis 3840 × 1920 = 1920² je Auge, ≈ 17 Pixel je Grad; Standard 2880 × 1440, siehe unten). macOS begrenzt ein
+Fenster aber auf seinen Bildschirm (hier ein 4K-Monitor, skaliert auf 1920 × 1080 Punkte — und
+nach Modus-Wechseln meldete er zeitweise nur noch 1080p). Darum startet `spiel-starten.sh` bei
+`BREITE` > 1920 zuerst `virtueller-bildschirm` (CGVirtualDisplay, private API wie BetterDisplay):
+ein unsichtbarer Bildschirm 3840 × 2160 bei **90 Hz**, als Hauptbildschirm, solange Garry's Mod läuft
+(danach verschwindet er, der Monitor wird wieder Hauptbildschirm). Das Spiel startet dort; der Host
+nimmt in Punkten auf (`pointsOnly`) und mit 90 Bildern/s (`fps` im Profil). Größe kommt aus dem Profil
+(`umgebung`: `BREITE`/`HOEHE` in `native/mac-host/spiele.json`).
+
+Gemessen (echte Quest, `d1_trainstation_02`): Spiel 150 Bilder/s, an der Quest 84 je s,
+HEVC (Dienst mit `--hevc`) Kodieren 13 ms, Pose → eingereicht ≈ 57 ms (vorher 1920 × 960: 45 ms).
+H.264 bei 3840: mit Niedrig-Latenz-Ratensteuerung kommt **kein** Bild (stumm), ohne sie 22–27 ms
+Kodieren. HEVC mit Niedrig-Latenz: Spiel fällt auf 31 Bilder/s — nicht benutzen.
+
+**Grafikkarte am Limit (später am Abend gemessen, Brille ruhig auf dem Tisch):** In
+`d1_trainstation_02` wechseln leichte Phasen (150 Bilder/s) mit schweren (GPU 100 %, laut
+`ioreg IOAccelerator` „Device Utilization“). Spiel-Bilder/s in den schweren Phasen:
+
+| Fenster | Standard-Grafik | leichtere Grafik (Startargumente) |
+| --- | --- | --- |
+| 3840 × 1920 | 31–34 | 40–44 |
+| 3200 × 1600 | 43–48 | 55–62 (nur Bewegungsunschärfe aus) |
+| **2880 × 1440** | – | **67–77** |
+
+Darum steht im Profil **2880 × 1440** (1440² je Auge, ≈ 13 Pixel je Grad, 2,25 × die Pixel von
+1920 × 960). `spiel-starten.sh` startet mit `+mat_motion_blur_enabled 0 +mat_hdr_level 0
++mat_antialias 0 +r_waterforceexpensive 0` (eigene Werte: `GRAFIK=…`); Bewegungsunschärfe verwischt
+in VR ohnehin. `mat_hdr_level`, `mat_aaquality`, `mat_forceaniso` lassen sich aus Lua nicht setzen
+(„ConCommand is blocked“), nur beim Start.
+
+Falle beim Prüfen: `spiel-starten.sh` sucht das Spiel per `pgrep -x gmod` — nicht `pgrep -f` mit dem
+App-Pfad, das trifft auch Shells, in deren Befehl der Pfad steht („Garry's Mod läuft schon“).
+
+## Maßstab Haunting: mindestens so scharf (13.12.2026, spät)
+
+Vorgabe: _„Haunting ist einfach unser default und gmod bzw. pc muss gleich oder schärfer sein“_ —
+und zwar wirklich gerendert, nicht hochskaliert. Verglichen wird die **Pixeldichte im Sichtfeld**
+(Pixel je Tangens-Einheit; × π/180 ≈ Pixel je Grad in der Bildmitte).
+
+Gemessen an der echten Quest 3 (Host schreibt beim Verbinden `[host] Auge links/rechts: Sichtfeld …`):
+je Auge 54° außen, 40° innen, 44° oben, 55° unten (tan 1,376 + 0,839 = 2,215 breit,
+0,966 + 1,428 = 2,394 hoch). Haunting (WebXR-Projektionsebene, `textureWidth` 2352 × 1232 für
+beide Augen, Foveation 1) rendert **1176 × 1232 je Auge = 531 Pixel je tan** (≈ 9,3 je Grad).
+
+- **Asymmetrisches Sichtfeld:** `bgvr.lua` rendert je Auge genau das Sichtfeld der Quest:
+  symmetrischer Kegel `fov` = 2·atan(max(tan links, tan rechts)), `aspect` = W/H, dazu
+  `offcenter` — laut Wiki **in Pixeln des Ausschnitts** (natürlich 0…w, 0…h) und mit
+  **vertauschtem top/bottom** (top = wo die Unterkante beginnt). Als Anteile 0…1 übergeben bleibt
+  das Bild schwarz. Geprüft mit `bgvr_fovmarker` (zeichnet jetzt durch Wände): geradeaus,
+  30° rechts, 30° oben pixelgenau an der Erwartung. Der Host reicht die Augen der Quest
+  unverändert durch (`GmodSource.eyes`). Symmetrisch verschenkte rund 25 % der Pixel.
+  `bgvr_symmetrisch 1` schaltet aufs alte Verfahren (dann passen die Augen des Hosts nicht).
+- **Fenstergröße = Dichte × Tangens-Spannen:** Fenster = 2 · d · 2,215 × d · 2,394.
+- **Videoqualität:** `--quality=0.9` (kVTCompressionPropertyKey_Quality) im Dienst; vorher nutzte
+  HEVC nur 2–5 von 40 Mbit/s und zeichnete weich, jetzt 20–28 Mbit/s, Kodieren 6–8 ms.
+
+| Dichte (× Haunting) | Fenster | Spiel in schweren Szenen | an der Quest | Pose → eingereicht |
+| --- | --- | --- | --- | --- |
+| 1,0 (531/tan) | 2352 × 1272 | ≈ 100 Bilder/s | 66/s | 76 ms |
+| **1,1 (584/tan)** | **2588 × 1398** | **≈ 76–90** | **68/s** | **85 ms** |
+| 1,2 (637/tan) | 2824 × 1526 | ≈ 70–75 | 61/s | 99 ms |
+| zum Vergleich alt: symmetrisch 2880 × 1440 | | | | 504/tan, also unter Haunting |
+
+Profil (`native/mac-host/spiele.json`): 1,1 × Haunting. Rund 20 ms von „Pose → aufgenommen“
+sind fest (Fenster → WindowServer → ScreenCaptureKit), unabhängig von der Größe.
+
 ## Schuss aus dem Lauf
 
 Kugeln starten an der **Mündung der Waffe in der Hand**, nicht am Auge der Figur.
