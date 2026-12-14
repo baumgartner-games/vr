@@ -120,7 +120,7 @@
         "links.x": "r",
         "links.y": "t",
         "links.stickdruck": "enter",
-        "rechts.stickdruck": "tab",
+        "rechts.stickdruck": "x",
         "links.menue": "esc"
       }
     },

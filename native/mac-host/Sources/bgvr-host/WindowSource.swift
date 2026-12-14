@@ -112,7 +112,12 @@ final class WindowSource: NSObject, FrameSource, SCStreamOutput, SCStreamDelegat
   }
 
   private static func best(_ list: [SCWindow]) -> SCWindow? {
-    list.max(by: { $0.frame.width * $0.frame.height < $1.frame.width * $1.frame.height })
+    // Größtes Fenster; bei gleicher Größe das mit Titel — Vollbildspiele (Starbound, Gang Beasts)
+    // haben daneben ein gleich großes Fenster ohne Titel, das sich nie ändert (14.12.2026).
+    func score(_ w: SCWindow) -> (CGFloat, Int, Int) {
+      (w.frame.width * w.frame.height, (w.title ?? "").isEmpty ? 0 : 1, w.isOnScreen ? 1 : 0)
+    }
+    return list.max(by: { score($0) < score($1) })
   }
 
   /// Das aufgenommene Fenster und seine Größe — wechselt das Spiel sein Fenster (Startfenster →
