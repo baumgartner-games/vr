@@ -229,7 +229,10 @@ final class InputMapper {
     case .right: type = down ? .rightMouseDown : .rightMouseUp
     default: type = down ? .otherMouseDown : .otherMouseUp
     }
-    CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: b)?.post(tap: .cghidEventTap)
+    guard let e = CGEvent(mouseEventSource: source, mouseType: type, mouseCursorPosition: at, mouseButton: b) else { return }
+    // Klickzähler 1: Unity-Oberflächen (Cities: Skylines) werten Klicks ohne ihn nicht aus.
+    e.setIntegerValueField(.mouseEventClickState, value: 1)
+    e.post(tap: .cghidEventTap)
   }
 
   private func apply(_ want: Set<CGKeyCode>) {
