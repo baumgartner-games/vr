@@ -56,6 +56,12 @@ class Net {
   int64_t clockOffset() const { return offset_; }
   int64_t rttNs() const { return bestRtt_; }
   bool needKey() const { return needKey_; }
+  /// Ein vollständiges Bild kam nicht in den Decoder (kein Eingabepuffer frei): alles Folgende
+  /// baut darauf auf — bis zum nächsten Schlüsselbild verwerfen und eines anfordern.
+  void lostAfterComplete() {
+    needKey_ = true;
+    framesDropped++;
+  }
 
   // Zähler je Sekunde (Netz-Thread schreibt, Bildschleife liest und setzt zurück).
   std::atomic<int> framesComplete{0}, framesDropped{0}, packets{0}, keyRequests{0};

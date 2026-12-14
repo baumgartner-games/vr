@@ -292,3 +292,34 @@ in der Brille nicht zu sehen.
 - Bildnummern beginnen an der Uhr (ms): nach einem Neustart des Hosts verwarf die weiterlaufende
   Quest-App sonst jedes Bild als älter als das zuletzt gezeigte (nur der zuvor laufende Prüfraum ging).
 - Steam muss laufen, sonst startet `spiel-starten.sh` Garry's Mod nicht (drei Minuten Warten, dann Abbruch).
+
+### Ende zu Ende an der echten Quest gemessen (14.12.2026)
+
+Die fps-Tabelle oben zählt nur, was der Mac aufnimmt. Nils sah in der Brille trotzdem Ruckeln, dann
+Unschärfe: Was zählt, ist, was **an der Quest ankommt** (`[quest]`-Zeilen im Host-Protokoll: `neu/s`,
+`verworfen`, Mbit/s, Pose → Anzeige) und wie es dort aussieht (`adb exec-out screencap`, 1:1-Ausschnitt).
+Brille lag auf dem Tisch; „Bewegung“ = `bgvr_test_neigung` 0–30° als Sinus (3 s), ganzes Bild ändert sich.
+
+- **Engpass ist das WLAN:** Mac und Quest hängen beide per Funk an der FRITZ!Box (Mac 5 GHz, MCS 3,
+  260 Mbit/s brutto), durch kommen rund 60 Mbit/s. Darüber gehen Bilder verloren.
+- **Qualität 0,9** (bisher): ruhig 70–80, in Bewegung über 100 Mbit/s → 7–16 neue Bilder/s.
+  Mit 10 Schlüsselbild-Anfragen je s (je ≈ 1 MB) schaukelte es sich auf 200–300 Mbit/s hoch.
+  Jetzt höchstens 2 Anfragen je s.
+- Qualität lässt sich in einer laufenden Sitzung nicht ändern; feste Bitrate und `DataRateLimits`
+  schalten sie ab (ruhig 4 Mbit/s, sichtbar weich, Blöcke im Himmel).
+- **Jetzt:** mittlere Bitrate 45 Mbit/s, `MaxAllowedFrameQP` 24, räumlich angepasste QP aus
+  (`--mbps=45 --max-qp=24 --no-aq`, `dienst.sh`), Schlüsselbild spätestens alle 3 s.
+- **Quest-App:** fand der Decoder 4 ms lang keinen Eingabepuffer, fiel das Bild still weg und alles
+  danach war Matsch (verschmierte Wände in HL2). Jetzt 10 ms warten, sonst Schlüsselbild anfordern.
+
+| Garry's Mod, Fenster (× Haunting) | Encoder | ruhig: neu/s, Mbit/s | Bewegung: neu/s, verworfen/s, Mbit/s |
+| --- | --- | --- | --- |
+| 2588 × 1398 (1,1) | Qualität 0,9 | 58, 82 | 7, 12,6, 57 (bricht ein) |
+| 2588 × 1398 (1,1) | Qualität 0,8 | 73, 23 | 46, 4,7, 78 |
+| 2588 × 1398 (1,1) | 45 Mbit/s, QP ≤ 22, ohne AQ | 76, 13 | 61, 0, 46 |
+| **3058 × 1652 (1,3)** | **45 Mbit/s, QP ≤ 24, ohne AQ** | **79, 18** | **60, 0, 62** (mit 3-s-Schlüsselbild) |
+| 3530 × 1908 (1,5) | 45 Mbit/s, QP ≤ 24, ohne AQ | 76, 25 | 53, 1,9, 74 |
+
+Profil jetzt 3058 × 1652 (≈ 690 Pixel je tan, 1,3 × Haunting). 1,5 × geht übers WLAN nicht ohne
+Verluste; mit LAN-Kabel am Mac wäre mehr drin. Garry's Mod selbst: 150 Bilder/s in gm_construct und
+im HL2-Bahnhof (Startbereich) bei 1,3 ×.

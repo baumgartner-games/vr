@@ -83,7 +83,7 @@ void Decoder::stop() {
 
 bool Decoder::feed(const uint8_t* data, size_t size, int64_t pts) {
   if (!codec_) return false;
-  ssize_t idx = AMediaCodec_dequeueInputBuffer(codec_, 4000);
+  ssize_t idx = AMediaCodec_dequeueInputBuffer(codec_, 10000);  // 10 ms: bei 4 ms gingen große Bilder verloren
   if (idx < 0) return false;
   size_t cap = 0;
   uint8_t* buf = AMediaCodec_getInputBuffer(codec_, idx, &cap);

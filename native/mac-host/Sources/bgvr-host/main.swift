@@ -40,6 +40,12 @@ var encOptions = VideoEncoder.Options()
 encOptions.hevc = args["hevc"] != nil
 encOptions.mbps = Double(args["mbps"] ?? "40") ?? 40
 encOptions.quality = args["quality"].flatMap(Double.init)
+encOptions.cbr = args["cbr"] != nil
+encOptions.maxMbps = args["max-mbps"].flatMap(Double.init)
+encOptions.minQP = args["min-qp"].flatMap(Int.init)
+encOptions.maxQP = args["max-qp"].flatMap(Int.init)
+encOptions.vbr = args["vbr"] != nil
+encOptions.noAQ = args["no-aq"] != nil
 encOptions.fps = fps
 encOptions.lowLatency = args["no-lowlatency"] == nil
 let hostName = args["name"] ?? (Host.current().localizedName ?? "Mac")
@@ -337,7 +343,9 @@ final class HostLoop {
 
   func requestKey() {
     let now = monoNs()
-    guard now - lastKeyRequest > 100_000_000 else { return }
+    // Höchstens 2 Schlüsselbilder je s: Bei Qualität 0,9 ist eines bei 2588 × 1398 rund 1 MB; mit
+    // 10 je s (vorher) schaukelten sich Verluste und Anfragen auf 200–300 Mbit/s hoch (14.12.2026).
+    guard now - lastKeyRequest > 500_000_000 else { return }
     lastKeyRequest = now
     keys += 1
     encoder.requestKey()

@@ -500,8 +500,8 @@
         "text": "CMD map de_dust2"
       },
       "umgebung": {
-        "BREITE": "2588",
-        "HOEHE": "1398"
+        "BREITE": "3058",
+        "HOEHE": "1652"
       },
       "fps": 90
     },
@@ -525,8 +525,8 @@
         "text": "CMD map d1_trainstation_02"
       },
       "umgebung": {
-        "BREITE": "2588",
-        "HOEHE": "1398"
+        "BREITE": "3058",
+        "HOEHE": "1652"
       },
       "fps": 90
     },
@@ -547,8 +547,8 @@
         "text": "CMD map gm_construct"
       },
       "umgebung": {
-        "BREITE": "2588",
-        "HOEHE": "1398"
+        "BREITE": "3058",
+        "HOEHE": "1652"
       },
       "fps": 90
     },

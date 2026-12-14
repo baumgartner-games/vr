@@ -521,7 +521,12 @@ static void onFrame(FrameIn& f) {
   }
   // Ohne Sperre: Neustarts passieren nur hier auf dem Netz-Thread, und das Warten auf einen
   // Eingabepuffer darf die Bildschleife nicht aufhalten.
-  g.decoder->feed(f.data.data(), f.data.size(), f.head.frameId);
+  if (!g.decoder->feed(f.data.data(), f.data.size(), f.head.frameId)) {
+    // Ohne dieses Bild zeigt der Decoder bis zum nächsten Schlüsselbild Matsch (Garry's Mod schickt
+    // nur auf Anfrage welche: verschmierte Wände in HL2, 14.12.2026).
+    LOG("Bild %u ging nicht in den Decoder, bitte Schlüsselbild", f.head.frameId);
+    g.net->lostAfterComplete();
+  }
 }
 
 static void onDecoded(int64_t pts) {

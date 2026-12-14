@@ -13,6 +13,17 @@ final class VideoEncoder {
     var lowLatency = true
     /// kVTCompressionPropertyKey_Quality (0…1), nil = Voreinstellung.
     var quality: Double? = nil
+    /// Feste Bitrate (kVTCompressionPropertyKey_ConstantBitRate) statt mittlerer.
+    var cbr = false
+    /// Harte Obergrenze in Mbit je Sekunde (DataRateLimits), nil = keine.
+    var maxMbps: Double? = nil
+    /// QP-Grenzen je Bild (kleiner = schärfer), nil = frei.
+    var minQP: Int? = nil
+    var maxQP: Int? = nil
+    /// Variable Bitrate (kVTCompressionPropertyKey_VariableBitRate) mit `maxMbps` als VBV-Obergrenze.
+    var vbr = false
+    /// Räumlich angepasste QP aus (sonst Blöcke in glatten Flächen wie dem Himmel).
+    var noAQ = false
   }
 
   private var session: VTCompressionSession?
@@ -21,6 +32,7 @@ final class VideoEncoder {
   private var forceKey = true
   private let lock = NSLock()
   private(set) var inFlight = 0
+
 
   init(options: Options) { self.options = options }
 
@@ -69,16 +81,30 @@ final class VideoEncoder {
     set(
       kVTCompressionPropertyKey_ProfileLevel,
       options.hevc ? kVTProfileLevel_HEVC_Main_AutoLevel : kVTProfileLevel_H264_High_AutoLevel)
-    set(kVTCompressionPropertyKey_AverageBitRate, Int(options.mbps * 1e6))
+    if options.noAQ, #available(macOS 15.0, *) { set(kVTCompressionPropertyKey_SpatialAdaptiveQPLevel, kVTQPModulationLevel_Disable) }
+    if let v = options.minQP { set(kVTCompressionPropertyKey_MinAllowedFrameQP, v) }
+    if let v = options.maxQP { set(kVTCompressionPropertyKey_MaxAllowedFrameQP, v) }
+    if options.vbr, #available(macOS 26.0, *) {
+      set(kVTCompressionPropertyKey_VariableBitRate, Int(options.mbps * 1e6))
+      if let m = options.maxMbps { set(kVTCompressionPropertyKey_VBVMaxBitRate, Int(m * 1e6)) }
+    } else if options.cbr {
+      set(kVTCompressionPropertyKey_ConstantBitRate, Int(options.mbps * 1e6))
+    } else {
+      set(kVTCompressionPropertyKey_AverageBitRate, Int(options.mbps * 1e6))
+    }
+    if let m = options.maxMbps, !options.vbr {
+      set(kVTCompressionPropertyKey_DataRateLimits, [Int(m * 1e6 / 8), 1] as CFArray)
+    }
     // Ohne Vorgabe spart VideoToolbox bei ruhigen Bildern stark (2–5 von 40 Mbit/s) und zeichnet
     // weich. Qualität hoch, die Bitrate bleibt die Obergrenze (Garry's Mod, 13.12.2026).
-    if let q = options.quality { set(kVTCompressionPropertyKey_Quality, q) }
-    // Mit hoher Qualität hält VideoToolbox die mittlere Bitrate nicht ein (GMod 2588×1398: 200–300
-    // Mbit/s, das WLAN verlor Bilder, Schlüsselbilder stauten sich). Harte Obergrenze: 1,5 × in 1 s.
-    set(kVTCompressionPropertyKey_DataRateLimits, [Int(options.mbps * 1.5e6 / 8), 1] as CFArray)
+    if let q = options.quality {
+      set(kVTCompressionPropertyKey_Quality, q)
+    }
     set(kVTCompressionPropertyKey_ExpectedFrameRate, options.fps)
     set(kVTCompressionPropertyKey_MaxKeyFrameInterval, 100_000)
-    set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, 3600)
+    // Spätestens alle 3 s ein Schlüsselbild: Geht trotz allem ein Bild unbemerkt verloren, zeigt die
+    // Quest sonst bis zur nächsten Anfrage Matsch (Garry's Mod schickt nur auf Anfrage welche).
+    set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, 3)
     set(kVTCompressionPropertyKey_PrioritizeEncodingSpeedOverQuality, true)
     if !options.hevc { set(kVTCompressionPropertyKey_H264EntropyMode, kVTH264EntropyMode_CABAC) }
     VTCompressionSessionPrepareToEncodeFrames(s)
