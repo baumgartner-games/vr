@@ -203,8 +203,12 @@ miss beim Spielen die fps und notiere dies pro Spiel.“_ Jedes Spiel wurde bis 
 gebracht und 20 s lang mit der falschen Quest gespielt (`werkzeuge/falsche-quest.py`: Laufen,
 Zeigen, Klicken, Angreifen). fps = Bilder, die der Host vom Spielfenster bekommt („gerendert“ im
 Host-Protokoll), Mittel/Min/Max über diese 20 s. Deckel ist 60. Alle rendern echt 1920 × 1080
-(Castle Crashers 1920 × 960), nichts hochskaliert. Auf einer ~4 m breiten Leinwand sind das
-~24 px/° und damit weit über Haunting (9,3 px/°). Horror ist auf Wunsch raus (Outlast
+(Castle Crashers 1920 × 960), nichts hochskaliert; der Encoder kodiert dieselbe Größe (HEVC,
+Qualität 0,9, bis 40 Mbit/s), und die Quest legt das Bild als Zylinder-Ebene direkt in den
+Compositor, ohne Umweg über einen Augenpuffer. Schärfe je Leinwand (2 m Abstand): 3,4 m breit
+(≈ 93°) **20,7 px/°**, 3,8 m (≈ 103°) **18,7 px/°**, 4,2 m (≈ 115°) **16,7 px/°**: das 1,8- bis
+2,2-Fache von Haunting (531 px/tan ≈ 9,3 px/°), knapp unter der Grenze des Quest-3-Displays
+(≈ 25 px/°). Horror ist auf Wunsch raus (Outlast
 deinstalliert, Metro: Last Light und Killing Floor ohne Profil).
 
 | Spiel | fps Ø (min–max) | Gespielt | Eingabe | Besonderes |
