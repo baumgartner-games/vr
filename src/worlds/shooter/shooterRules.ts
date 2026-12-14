@@ -35,15 +35,73 @@ export const SHOT_HEARD = 16;
 /** Das Lauftempo der Bots in m/s — etwas mehr als Gehen, weniger als Sprint. */
 export const BOT_SPEED = 2.4;
 
-/** Wie gut die Bots sind. */
-export type Skill = 'easy' | 'normal' | 'hard';
+/** Wie gut die Bots sind. `elite` gibt es nur im Bunker (`BunkerWorld`). */
+export type Skill = 'easy' | 'normal' | 'hard' | 'elite';
 
+/**
+ * **Die Schwierigkeit in Zahlen**: `aim` Faktor auf die Trefferchance,
+ * `reaction` Sekunden bis zum ersten Schuss auf ein neues Ziel, `interval`
+ * Sekunden zwischen zwei Schüssen, `damage` was ein Treffer abzieht,
+ * `health` die Leben einer Wache im Bunker, `cover` wie oft ein Bot unter
+ * Beschuss in Deckung geht, `guards` wie viele Wachen im Bunker stehen.
+ * Das Orbitwerk liest nur Zielen, Reaktion, Takt und Schaden, und dort sind
+ * die drei alten Stufen unverändert.
+ */
 export const SKILLS: Readonly<
-  Record<Skill, { label: string; aim: number; reaction: number; interval: number }>
+  Record<
+    Skill,
+    {
+      label: string;
+      aim: number;
+      reaction: number;
+      interval: number;
+      damage: number;
+      health: number;
+      cover: number;
+      guards: number;
+    }
+  >
 > = {
-  easy: { label: 'leicht', aim: 0.6, reaction: 1.0, interval: 1.2 },
-  normal: { label: 'normal', aim: 1, reaction: 0.65, interval: 0.9 },
-  hard: { label: 'schwer', aim: 1.3, reaction: 0.35, interval: 0.7 },
+  easy: {
+    label: 'leicht',
+    aim: 0.6,
+    reaction: 1.0,
+    interval: 1.2,
+    damage: 20,
+    health: 60,
+    cover: 0.25,
+    guards: 6,
+  },
+  normal: {
+    label: 'normal',
+    aim: 1,
+    reaction: 0.65,
+    interval: 0.9,
+    damage: 20,
+    health: 100,
+    cover: 0.5,
+    guards: 9,
+  },
+  hard: {
+    label: 'schwer',
+    aim: 1.3,
+    reaction: 0.35,
+    interval: 0.7,
+    damage: 20,
+    health: 130,
+    cover: 0.7,
+    guards: 12,
+  },
+  elite: {
+    label: 'Elite',
+    aim: 1.5,
+    reaction: 0.25,
+    interval: 0.55,
+    damage: 25,
+    health: 160,
+    cover: 0.85,
+    guards: 14,
+  },
 };
 
 /**
