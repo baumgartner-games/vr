@@ -100,6 +100,7 @@ final class GameRunner {
         done(nil)
         return
       }
+      self.ensureScreen(next)
       if let script = next.skript, let first = script.first {
         let path = self.profiles.repoRoot.appendingPathComponent(first).path
         print("[spiele] \(next.titel): \(first) \(script.dropFirst().joined(separator: " "))")
@@ -142,7 +143,53 @@ final class GameRunner {
       self.current = nil
       self.currentProc = nil
       self.stopSync(p)
+      self.stopScreen()
     }
+  }
+
+  /// Virtueller Bildschirm (`native/gmod-vr/build/virtueller-bildschirm`, CGVirtualDisplay) als
+  /// Hauptbildschirm, damit das Spiel dort in seiner Größe startet. Garry's Mod legt seinen eigenen
+  /// an (`spiel-starten.sh`), darum hier nur für Profile mit `bildschirm`.
+  private var screenProc: Process?
+  private var screenSpec = ""
+
+  private func ensureScreen(_ p: GameProfile) {
+    guard let spec = p.bildschirm else { stopScreen(); return }
+    let wh = spec.split(separator: "x").compactMap { Int($0) }
+    guard wh.count == 2 else { print("[spiele] bildschirm \(spec)? erwartet BxH"); return }
+    if let s = screenProc, s.isRunning, screenSpec == spec { return }
+    stopScreen()
+    let exe = profiles.repoRoot.appendingPathComponent("native/gmod-vr/build/virtueller-bildschirm")
+    guard FileManager.default.isExecutableFile(atPath: exe.path) else {
+      print("[spiele] kein \(exe.path) — Spiel startet auf dem echten Bildschirm")
+      return
+    }
+    GameRunner.run("/usr/bin/pkill", ["-x", "virtueller-bildschirm"])
+    let proc = Process()
+    proc.executableURL = exe
+    proc.arguments = [String(wh[0]), String(wh[1]), "60"]
+    proc.standardOutput = FileHandle.nullDevice
+    proc.standardError = FileHandle.nullDevice
+    do { try proc.run() } catch { print("[spiele] virtueller Bildschirm: \(error)"); return }
+    screenProc = proc
+    screenSpec = spec
+    for _ in 0..<40 {
+      let main = CGMainDisplayID()
+      if CGDisplayPixelsWide(main) == wh[0] && CGDisplayPixelsHigh(main) == wh[1] { break }
+      Thread.sleep(forTimeInterval: 0.1)
+    }
+    print("[spiele] virtueller Bildschirm \(spec) ist Hauptbildschirm")
+  }
+
+  private func stopScreen() {
+    guard let s = screenProc else { return }
+    if s.isRunning {
+      s.terminate()
+      s.waitUntilExit()
+      print("[spiele] virtueller Bildschirm \(screenSpec) weg")
+    }
+    screenProc = nil
+    screenSpec = ""
   }
 
   /// Das Startskript (wartet, bis das Spiel geladen ist) — beim Zurück mit beenden.

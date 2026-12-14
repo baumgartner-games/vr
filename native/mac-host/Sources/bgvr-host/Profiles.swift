@@ -30,6 +30,9 @@ struct GameProfile: Codable {
   var skript: [String]?
   /// Umgebungsvariablen für das Skript (Garry's Mod: BREITE/HOEHE des Fensters = beide Augen).
   var umgebung: [String: String]?
+  /// Virtueller Hauptbildschirm „BxH“, solange das Spiel läuft (Fensterspiele in 2560 × 1440 statt
+  /// 1080p: schärfer in der Brille, docs/agents/spielemenue.md). nil = der echte Bildschirm.
+  var bildschirm: String?
   /// Bildquelle: window | display | gmod | test.
   var quelle: String
   /// Teil des Fenstertitels oder App-Namens (window, gmod).
