@@ -185,7 +185,7 @@ testen“_ — die meisten Spiele brauchen die Maus. Darum:
   `mausStick: "rechts.stick"` (+ `mausTempo` Punkte/s) bewegt die Maus relativ, mit Totzone und
   quadratischer Kurve, und setzt die Delta-Felder (Spiele mit gefangener Maus lesen nur die).
   `rad: "rechts.stick.y"` rollt bis zu 12 Rasten/s.
-- **Prüfen ohne Brille:** eine falsche Quest (Python, schickt Posen mit `pointer` und Knöpfen an
+- **Prüfen ohne Brille:** `native/mac-host/werkzeuge/falsche-quest.py` (schickt Posen mit `pointer` und Knöpfen an
   Port 47800, wählt ein Spiel) — so wurden Zeigen und Klicken (Stardew: „LOAD“, Spielstand) und
   Laufen geprüft. Das Bild kommt erst danach in der echten Brille dran.
 - **Prozesse über `proc_pidpath`:** `ps -o comm` zeigt bei relativ gestarteten Spielen nur
