@@ -73,6 +73,9 @@ final class VideoEncoder {
     // Ohne Vorgabe spart VideoToolbox bei ruhigen Bildern stark (2–5 von 40 Mbit/s) und zeichnet
     // weich. Qualität hoch, die Bitrate bleibt die Obergrenze (Garry's Mod, 13.12.2026).
     if let q = options.quality { set(kVTCompressionPropertyKey_Quality, q) }
+    // Mit hoher Qualität hält VideoToolbox die mittlere Bitrate nicht ein (GMod 2588×1398: 200–300
+    // Mbit/s, das WLAN verlor Bilder, Schlüsselbilder stauten sich). Harte Obergrenze: 1,5 × in 1 s.
+    set(kVTCompressionPropertyKey_DataRateLimits, [Int(options.mbps * 1.5e6 / 8), 1] as CFArray)
     set(kVTCompressionPropertyKey_ExpectedFrameRate, options.fps)
     set(kVTCompressionPropertyKey_MaxKeyFrameInterval, 100_000)
     set(kVTCompressionPropertyKey_MaxKeyFrameIntervalDuration, 3600)
