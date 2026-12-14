@@ -196,33 +196,60 @@ testen“_ — die meisten Spiele brauchen die Maus. Darum:
   Borderlands 2 geht so nicht (BL2 beendet sich ohne Aspyr-Starter) — dort klickt man „Spielen“
   mit dem Zeiger (linker Griff halten).
 
-### Die Spiele (Stand 14.12.2026)
+### Die Spiele: gespielt und gemessen (14.12.2026)
 
-Alle 64 Bit, alle mit der falschen Quest gestartet und aufgenommen (1920 × 1080 bzw. 1920 × 960
-im Fenster), Stardew und Terraria auch in der echten Brille. Horror ist auf Wunsch raus
-(Outlast deinstalliert; Metro: Last Light und Killing Floor bekommen kein Profil).
+Gewünscht: _„schau dass die Steuerung bei den Spielen über die Quest Controller abbildbar ist …
+miss beim Spielen die fps und notiere dies pro Spiel.“_ Jedes Spiel wurde bis ins echte Spiel
+gebracht und 20 s lang mit der falschen Quest gespielt (`werkzeuge/falsche-quest.py`: Laufen,
+Zeigen, Klicken, Angreifen). fps = Bilder, die der Host vom Spielfenster bekommt („gerendert“ im
+Host-Protokoll), Mittel/Min/Max über diese 20 s. Deckel ist 60. Alle rendern echt 1920 × 1080
+(Castle Crashers 1920 × 960), nichts hochskaliert. Auf einer ~4 m breiten Leinwand sind das
+~24 px/° und damit weit über Haunting (9,3 px/°). Horror ist auf Wunsch raus (Outlast
+deinstalliert, Metro: Last Light und Killing Floor ohne Profil).
 
-| Spiel | Eingabe | Besonderes |
-| --- | --- | --- |
-| Stardew Valley | Zeiger + Stick laufen | SMAPI läuft mit |
-| Terraria | Zeiger + Stick, A springen | `config.json`: Vollbild 1920 × 1080 (Sicherung `.vor-vr`) |
-| Castle Crashers | Pfeile, A/S/D, nur Tasten | |
-| Gang Beasts | Abzüge = Arme (`,` `.`) | X + Zeiger für Menüs |
-| Ultimate Chicken Horse | WASD, Zeiger setzt Blöcke | |
-| LIMBO | Pfeile, Strg greift | |
-| Bastion | Zeiger zielt | |
-| Starbound | Zeiger + WASD | `storage/starbound.config`: Vollbild (Sicherung) |
-| Kerbal Space Program | Sticks fliegen, Abzüge Schub, Griff klickt | `settings.cfg` 1920 × 1080 Vollbild (Sicherung) |
-| Cities: Skylines | Zeiger + Sticks Kamera | `direkt` |
-| Divinity: Original Sin 2 | Zeiger | Startfenster abgeschaltet (`NoLauncher = 1`) |
-| Euro Truck Simulator 2 | wie Rennen (WASD), A halten = Zeiger | `direkt` (ohne Preflight) |
-| Borderlands 2 | Stick-Maus, linker Griff = Zeiger | Aspyr-Starter bleibt |
-| Batman: Arkham City | Stick-Maus, linker Griff = Zeiger | Feral-Starter abgeschaltet (⌘ beim Start holt ihn) |
-| Torchlight II | Zeiger, A/B Tränke | `direkt` |
+| Spiel | fps Ø (min–max) | Gespielt | Eingabe | Besonderes |
+| --- | --- | --- | --- | --- |
+| Stardew Valley | 58 (55–61) | Spielstand, gelaufen | Zeiger + Stick laufen | SMAPI läuft mit |
+| Terraria | 58 (55–60) | Welt: laufen, springen, graben | Zeiger + Stick, A springen | `config.json`: Vollbild 1920 × 1080 (Sicherung `.vor-vr`) |
+| Castle Crashers | 58 (57–58) | Level 1 gekämpft | Pfeile, A/S/D | rechter Stickdruck jetzt `x` statt `tab` (Griff = Shift + Tab öffnete das Steam-Overlay). Kunststil „Frisch“ ist Kauf-DLC → „2008 klassisch“ gewählt |
+| Gang Beasts | 58 (53–63) | Runde im Aufzug | Abzüge = Arme (`,` `.`) | X + Zeiger für Menüs |
+| Ultimate Chicken Horse | 58 (53–62) | Lobby laufen/springen | WASD, Zeiger setzt Blöcke | |
+| LIMBO | 58 (54–61) | Spielstand, gelaufen | Pfeile, Strg greift | |
+| Bastion | 58 (55–61) | Level 1, laufen/zielen | Zeiger zielt | |
+| Starbound | 57 (49–62) | Schiff, laufen/springen | Zeiger + WASD | lieferte erst 1 Bild/s: falsches Fenster (s. u.) |
+| Kerbal Space Program | 56 (46–62) | Szenario Dynawing im Flug | Sticks fliegen, Abzüge Schub, Griff klickt | `settings.cfg` 1920 × 1080 Vollbild (Sicherung) |
+| Cities: Skylines | 56 (39–63) | Stadt mit 37 000 Einwohnern, Kamera | Zeiger + Sticks Kamera | `direkt`. Nahm Klicks erst mit Klickzähler (s. u.) |
+| Divinity: Original Sin 2 | 58 (54–61) | Spielstand, Gruppe per Klick gelaufen | Zeiger | Startfenster abgeschaltet (`NoLauncher = 1`) |
+| Euro Truck Simulator 2 | 56 (48–61) | Kabine: gefahren, gelenkt | wie Rennen (WASD), A halten = Zeiger | `direkt`. Vorher 24 fps: `config.cfg` hatte `r_vsync "2"` (30er-Deckel) und `r_scale 0.75` (unscharf) → jetzt `1` und `1.0` (Sicherung `.vor-vr`). Läuft unter Rosetta |
+| Borderlands 2 | 58 (55–62) | Neues Spiel, umgesehen, gesprungen | Stick-Maus, linker Griff = Zeiger, B bestätigt Hinweisfenster | **3D-Welt bleibt schwarz**, nur HUD und Menüs. Mac-Fassung (Aspyr) auf diesem macOS, Einstellungen ändern nichts, kein Fix gefunden |
+| Batman: Arkham City | 58 (54–62) | Neues Spiel, Kampf | Stick-Maus, linker Griff = Zeiger | Feral-Starter abgeschaltet (⌘ beim Start holt ihn) |
+| Torchlight II | 58 (54–61) | Echo Pass: laufen, kämpfen, zoomen | Zeiger, A/B Tränke, rechter Stick zoomt | `direkt` |
+| Hitman: Absolution | – | – | – | Mac-Fassung nur 32 Bit (i386) → startet nicht, kein Profil |
+
+Was dabei im Host repariert wurde:
+
+- **Fensterwahl:** Vollbildspiele (Starbound) haben neben dem echten ein gleich großes Fenster
+  ohne Titel, das sich nie ändert. Bei gleicher Größe nimmt der Host jetzt das mit Titel.
+- **Klickzähler:** Mausklicks tragen `mouseEventClickState = 1`. Unity-Oberflächen (Cities)
+  werteten Klicks ohne ihn nicht aus.
+- **Spieleigene Mauszeiger (ETS2):** Solche Spiele zählen nur die Mausdeltas zusammen, die
+  absolute Position ist ihnen egal. Beginnt der Zeiger neu (0,5 s nicht benutzt), schiebt der Host
+  ihren Cursor mit einem großen Delta 50 ms lang in die linke obere Fensterecke und bewegt ihn dann
+  um das genaue Delta zum Ziel. Ecke und Ziel brauchen getrennte Spielbilder, sonst fasst ETS2
+  beide zusammen.
+- **Erster Klick:** Danach hält der Host den Klick noch 40 ms zurück, damit das Menü das Element
+  unter dem Zeiger sieht. Borderlands' Scaleform-Menüs schluckten sonst den ersten Klick.
+- Nach fünf Minuten ohne Quest beendet der Host das Spiel (so gewollt). Bei langen Ladezeiten
+  beim Prüfen die falsche Quest weiter senden lassen.
+
+Einmalige Abfragen beim ersten Start: Cities (Paradox-Datenschutz und -Nutzungsbedingungen) und
+Borderlands 2 (Take-Two-Nutzungsbedingungen) lassen sich nur nach Zustimmung spielen; beide
+wurden angenommen. ETS2 legt beim ersten Start ein Profil an (Eingabeassistent: Tastatur,
+einfache Automatik).
 
 macOS fragt beim ersten Start einzelner Spiele nach Rechten (Batman: Ordner „Dokumente“ und
 „Downloads“ — erlaubt, sonst keine Spielstände; Divinity: lokales Netz — abgelehnt; Starbound:
-Tastatureingaben aller Apps — offen). Diese Fenster liegen außerhalb des Spielfensters und sind
+Tastatureingaben aller Apps — abgelehnt, die Steuerung geht auch ohne). Diese Fenster liegen außerhalb des Spielfensters und sind
 in der Brille nicht zu sehen.
 
 ## Grenzen
