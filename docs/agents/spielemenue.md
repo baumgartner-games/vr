@@ -323,3 +323,27 @@ Brille lag auf dem Tisch; „Bewegung“ = `bgvr_test_neigung` 0–30° als Sinu
 Profil jetzt 3058 × 1652 (≈ 690 Pixel je tan, 1,3 × Haunting). 1,5 × geht übers WLAN nicht ohne
 Verluste; mit LAN-Kabel am Mac wäre mehr drin. Garry's Mod selbst: 150 Bilder/s in gm_construct und
 im HL2-Bahnhof (Startbereich) bei 1,3 ×.
+
+### Fensterspiele in 2560 × 1440 (14.12.2026, Ende zu Ende)
+
+`"bildschirm": "2560x1440"` im Profil: der Host legt einen virtuellen Hauptbildschirm an, solange das
+Spiel läuft. Auf 3,4 m Leinwand ≈ 27 px/° (Quest-3-Display ≈ 25, Haunting 9,3). Eigene Auflösungs-
+einstellungen umgestellt (Sicherung jeweils `.vor-1440`): ETS2 `r_mode_*`, KSP `settings.cfg` + Unity-
+Prefs, Cities/Gang Beasts Unity-Prefs (`defaults export … *.vor-1440.plist`), BL2/Batman `ResX/ResY`,
+Torchlight `local_settings.txt` (UTF-16), Starbound `fullscreenResolution`, Castle Crashers
+`settings.ini` (lief im Fenster 1280 × 720; jetzt Vollbild, `vsync = false`, `maxframerate = 60`, mit
+vsync nur 37/s). DOS2 nimmt die native Größe; einmalig kam „Video system failure … monitor“ (Abbrechen
+geht weiter, beim nächsten Start nicht mehr).
+
+| Spiel | an der Quest (neu/s, verworfen) | Wo gemessen |
+| --- | --- | --- |
+| Stardew, Terraria, UCH, LIMBO, Bastion, Gang Beasts, Starbound | 56–57, 0 | Titel/Menü |
+| Castle Crashers | 54, 0 | Titel |
+| KSP, Batman, Torchlight II | 55–57, 0 | Menü |
+| Divinity 2 | 57, 0 (GPU 78 %) | Spielstand, Gruppe gelaufen |
+| ETS2 | 54, 0, 41 Mbit/s (GPU 91 %) | Fahren in Berlin |
+| Cities: Skylines | **29**, 0 (GPU 96 %) | Stadt, Kamera |
+
+Cities ist offen: Gemessen, während ComfyUI (Port 8188, ki-comics) die GPU mitbenutzte (ohne Spiel
+99 % Auslastung) — auch in 1080p kamen nur 29/s. Ohne ComfyUI neu messen, dann 1440 oder 1080 entscheiden.
+Vorsicht bei allen Messungen: vorher `ioreg -r -d 1 -c IOAccelerator` (Device Utilization) ohne Spiel prüfen.
