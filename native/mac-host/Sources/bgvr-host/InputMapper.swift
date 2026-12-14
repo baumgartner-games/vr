@@ -133,7 +133,9 @@ final class InputMapper {
     lastTickNs = now
     defer {
       apply(want)
-      applyMouse(wantMouse)
+      // Im Eich-Takt des Zeigers (Cursor in der Ecke) noch nicht klicken.
+      if !calibrating { applyMouse(wantMouse) }
+      calibrating = false
     }
     // Keine Pose seit 0,3 s (Brille ab, Netz weg) oder Spiel nicht vorne: alles loslassen.
     guard let p = latest, monoNs() - latestAt < 300_000_000, isGameFront() else { return }
@@ -165,14 +167,35 @@ final class InputMapper {
 
   // MARK: - Maus
 
+  private var pointSeen: Date?
+  private var calibrating = false
+  private var cornerAt: Date?
+
   private func point(_ hand: Int, _ p: PoseIn) {
     let u = p.pointer[hand * 2], v = p.pointer[hand * 2 + 1]
     guard u >= 0, v >= 0, let r = screenRect(), r.width > 0 else { return }
     let at = CGPoint(x: r.minX + CGFloat(u) * r.width, y: r.minY + CGFloat(v) * r.height)
+    let now = Date()
+    defer { pointSeen = now }
     if let last = mousePos, abs(last.x - at.x) < 0.5, abs(last.y - at.y) < 0.5 { return }
-    let dx = mousePos.map { at.x - $0.x } ?? 0, dy = mousePos.map { at.y - $0.y } ?? 0
+    // Spiele mit eigenem Mauszeiger (ETS2) zählen nur die Deltas zusammen. Beginnt der Zeiger
+    // neu, schiebt ein großes Delta ihren Zeiger erst in die linke obere Ecke; danach stimmt
+    // das Delta ab der Ecke genau mit der Position überein (14.12.2026).
+    // Ecke und Ziel in zwei Takten: ein zweites Ereignis im selben Bild verschluckt ETS2.
+    if mousePos == nil || now.timeIntervalSince(pointSeen ?? .distantPast) > 0.5 {
+      let corner = CGPoint(x: r.minX, y: r.minY)
+      moveMouse(to: corner, dx: -8000, dy: -8000)
+      mousePos = corner
+      cornerAt = now
+    }
+    // 50 ms (einige Spielbilder) in der Ecke bleiben, sonst fasst das Spiel beide Züge zusammen.
+    if let c = cornerAt {
+      if now.timeIntervalSince(c) < 0.05 { calibrating = true; return }
+      cornerAt = nil
+    }
+    let from = mousePos!
     mousePos = at
-    moveMouse(to: at, dx: dx, dy: dy)
+    moveMouse(to: at, dx: at.x - from.x, dy: at.y - from.y)
   }
 
   private func relative(_ stick: String, _ p: PoseIn, _ dt: Double) {
