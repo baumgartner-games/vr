@@ -155,9 +155,11 @@ static void poseThread() {
   a.sin_family = AF_INET;
   a.sin_port = htons(47801);
   a.sin_addr.s_addr = inet_addr("127.0.0.1");
-  if (bind(s, (sockaddr*)&a, sizeof a) != 0) {
-    logf("UDP 47801 ist belegt (läuft Garry's Mod?) — keine Posen");
-    return;
+  // Belegt: meist ein Rest der letzten Sitzung (abgestürztes Spiel, das Wine noch hält) — weiter versuchen.
+  for (int tries = 0; bind(s, (sockaddr*)&a, sizeof a) != 0; tries++) {
+    if (tries == 0) logf("UDP 47801 ist belegt (läuft Garry's Mod oder ein altes Spiel?) — versuche weiter");
+    if (!g_poseThreadRun) return;
+    Sleep(1000);
   }
   DWORD tmo = 200;
   setsockopt(s, SOL_SOCKET, SO_RCVTIMEO, (const char*)&tmo, sizeof tmo);

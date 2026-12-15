@@ -21,7 +21,7 @@ kein SteamVR, auch nicht mit eigenem Treiber.
 [OpenComposite](https://gitlab.com/znixian/OpenOVR) ersetzt `openvr_api.dll` und übersetzt
 OpenVR auf OpenXR; dazu eine eigene kleine OpenXR-Laufzeit (Windows-DLL, D3D11), die die
 Swapchain-Bilder im selben Prozess zurückliest und an den Mac-Host schickt und von ihm die
-Posen der Quest bekommt. Nicht begonnen.
+Posen der Quest bekommt. Umgesetzt: [VR-Spiele unter CrossOver](openxr-wine.md).
 
 Hinweis: CrossOver-Kommandozeile (`.../CrossOver/bin/wine --bottle Steam ...`) braucht
 `/tmp/hook.dylib` (legt der Start der CrossOver-App an).

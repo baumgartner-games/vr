@@ -247,6 +247,7 @@ Stichpunkten).
   Darin: Was es ist · Steuerung · Installieren (Beta-Zweig, Mikrofon-Dialog) · Starten · Messwerte · Grenzen · Was wo liegt.
 - **[Spiele-Menü](docs/agents/spielemenue.md)** — Die native Quest-App zeigt nach dem Verbinden die auf dem Mac installierten Spiele als Tafel (zeigen + Abzug), der Mac-Host startet sie über Steam oder ein Skript, nimmt das Fenster auf (leicht gebogene Leinwand) und schickt die Controller als Tasten hinein (Pulsweite, Lenkrad mit beiden Händen); Profile in `native/mac-host/spiele.json`, Host als launchd-Dienst (`native/mac-host/dienst.sh`). Linker Menü-Knopf lang: zurück; beide Sticks: Tafel über dem Spiel zum Wechseln.
 - **[SteamVR unter CrossOver](docs/agents/steamvr-crossover.md)** — Versuch vom 15.12.2026: der SteamVR-Compositor scheitert unter Wine am Mac an geteilten D3D11-Ressourcen (alle drei Grafikwege); möglicher Weg wäre OpenComposite + eigene OpenXR-Laufzeit im Spielprozess.
+- **[VR-Spiele unter CrossOver](docs/agents/openxr-wine.md)** — eigene OpenXR-Laufzeit (`native/openxr-wine`) im Spielprozess, OpenComposite für OpenVR-Spiele, Bild über ein Fenster mit Posenstreifen wie bei Garry's Mod; hello_xr und ein OpenVR-Test laufen bis in die Quest.
   Darin: Ablauf · Die Profile · Eingaben ohne Mod (warum kein virtuelles Gamepad) · Der Dienst (Freigaben) · Rennspiele · Grenzen · Was wo liegt.
 
 ### Die Seiten neben dem Spiel
