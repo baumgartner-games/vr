@@ -20,6 +20,8 @@ enum Kind : uint8_t {
   kPing = 6,
   kPong = 7,
   kStats = 8,
+  kMenu = 9,     // Mac → Quest: Spiele-Menü und Zustand, Text (Zeilen, Felder mit Tab), siehe main.swift sendMenu
+  kSelect = 10,  // Quest → Mac: Spiel wählen, Text = Kennung; leer = zurück ins Menü
 };
 
 enum VideoFlags : uint8_t { kKey = 1, kHevc = 2, kFlat = 4, kFlipY = 8 };
@@ -62,6 +64,9 @@ struct PosePacket {
   float ipd;
   Eye eyes[2];
   HandWire hands[2];
+  /// Wo der Strahl jeder Hand die Leinwand trifft: u, v (0…1, links oben = 0,0); −1 = daneben.
+  /// Der Mac macht daraus die Mausposition (Profile mit „zeiger“). Ältere Hosts lesen es nicht.
+  float pointer[4];
 };
 
 /// Mac → Quest, ein Stück eines Bildes; danach die Nutzdaten.
@@ -97,7 +102,7 @@ struct PongPacket {
 };
 #pragma pack(pop)
 
-static_assert(sizeof(PosePacket) == 8 + 320, "Posenpaket passt nicht zu Protocol.swift");
+static_assert(sizeof(PosePacket) == 8 + 336, "Posenpaket passt nicht zu Protocol.swift");
 static_assert(sizeof(VideoHeader) == 152, "Bildkopf passt nicht zu Protocol.swift");
 constexpr int kVideoPayload = kMaxPacket - (int)sizeof(VideoHeader);
 

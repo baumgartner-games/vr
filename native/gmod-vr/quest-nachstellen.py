@@ -10,7 +10,16 @@ Bilder, Pose → Bild ganz da, Rendern/Kodieren laut Host. Mit --dump wird der S
   native/gmod-vr/quest-nachstellen.py --seconds=15 --dump=/tmp/gmod.h264
   native/gmod-vr/quest-nachstellen.py --stick=0,-1   # linken Stick nach vorn halten
   native/gmod-vr/quest-nachstellen.py --trigger      # rechten Abzug halten
+  native/gmod-vr/quest-nachstellen.py --ablauf=haende.json   # Hände und Knöpfe nach Drehbuch
+
+Drehbuch (--ablauf): Liste von Schlüsselbildern {"t": s, "links": [x, y, z], "rechts": [x, y, z],
+"links.dreh": [gieren, nicken], "rechts.dreh": [...], "links.griff": 0/1, "rechts.griff": 0/1,
+"rechts.abzug": 0/1, "links.abzug": 0/1}. Orte in Metern relativ zum Kopf (x rechts, y oben,
+z zurück), Winkel in Grad (gieren links positiv, nicken hoch positiv). Orte und Winkel werden
+zwischen den Schlüsselbildern linear verschoben, Knöpfe gelten ab ihrem Schlüsselbild. Mit
+Drehbuch steht der Kopf still (--turn 0).
 """
+import json
 import argparse
 import math
 import socket
@@ -29,8 +38,33 @@ ap.add_argument("--stick", default="0,0", help="linker Stick x,y (y negativ = vo
 ap.add_argument("--rstick", default="0,0", help="rechter Stick x,y")
 ap.add_argument("--trigger", action="store_true")
 ap.add_argument("--dump", default="")
+ap.add_argument("--ablauf", default="")
 a = ap.parse_args()
 lx, ly = (float(v) for v in a.stick.split(","))
+script = json.load(open(a.ablauf)) if a.ablauf else None
+if script:
+  a.turn = 0
+  a.seconds = max(a.seconds, script[-1]["t"] + 1)
+
+
+def scripted(t):
+  """Zustand des Drehbuchs zur Zeit t: Orte/Winkel verschoben, Knöpfe als Stufen."""
+  st = {"links": [-0.2, -0.35, -0.35], "rechts": [0.2, -0.35, -0.35], "links.dreh": [0, 0], "rechts.dreh": [0, 0]}
+  prev = None
+  for k in script:
+    if k["t"] <= t:
+      for key, v in k.items():
+        if key != "t":
+          st[key] = v
+      prev = k
+    else:
+      if prev:
+        f = (t - prev["t"]) / (k["t"] - prev["t"])
+        for key in ("links", "rechts", "links.dreh", "rechts.dreh"):
+          if key in k:
+            st[key] = [x + (y - x) * f for x, y in zip(st[key], k[key])]
+      break
+  return st
 rx, ry = (float(v) for v in a.rstick.split(","))
 
 sock = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
@@ -70,13 +104,24 @@ def pose_packet(seq, t):
   for e, dx in enumerate((-IPD / 2, IPD / 2)):
     off = rot(q, (dx, 0, 0))
     body += struct.pack("<7f4f", head[0] + off[0], head[1] + off[1], head[2] + off[2], *q, *FOV[e])
+  st = scripted(t) if script else None
   for h in range(2):
-    hand_off = rot(q, ((-0.2 if h == 0 else 0.2), -0.35, -0.35))
-    aim = (head[0] + hand_off[0], head[1] + hand_off[1], head[2] + hand_off[2]) + q
+    name = "links" if h == 0 else "rechts"
+    hq = q
+    if st:
+      hand_off = rot(q, st[name])
+      gy, gp = st[name + ".dreh"]
+      hq = quat_yaw_pitch(math.radians(gy), math.radians(gp))
+    else:
+      hand_off = rot(q, ((-0.2 if h == 0 else 0.2), -0.35, -0.35))
+    aim = (head[0] + hand_off[0], head[1] + hand_off[1], head[2] + hand_off[2]) + hq
     buttons = [0.0] * 7
     axes = [0.0, 0.0, lx, ly] if h == 0 else [0.0, 0.0, rx, ry]
     if h == 1 and a.trigger:
       buttons[0] = 1.0
+    if st:
+      buttons[0] = float(st.get(name + ".abzug", 0))
+      buttons[1] = float(st.get(name + ".griff", 0))
     body += struct.pack("<B3x7f7f4f", 1, *aim, *buttons, *axes)
   assert len(body) == 320, len(body)
   return struct.pack("<IBBH", MAGIC, 3, 1, 0) + body

@@ -34,11 +34,14 @@ protocol FrameSource: AnyObject {
   func render(_ pose: PoseIn)
   /// Jede ankommende Pose, auch wenn die Quelle nicht auf Anfrage rendert (Garry's Mod liest sie selbst).
   func onPose(_ pose: PoseIn, raw: Data)
+  /// Aufhören (Spiel gewechselt, zurück im Menü): Aufnahme beenden, Sockets schließen.
+  func stop()
 }
 
 extension FrameSource {
   var flat: Bool { !poseDriven }
   func onPose(_ pose: PoseIn, raw: Data) {}
+  func stop() {}
 }
 
 /// Pixelpuffer, die VideoToolbox und Metal ohne Kopie teilen.

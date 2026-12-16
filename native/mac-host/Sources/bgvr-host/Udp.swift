@@ -4,6 +4,7 @@ import Foundation
 
 final class UdpSocket {
   let fd: Int32
+  private var closed = false
 
   init(port: UInt16) throws {
     fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)
@@ -40,9 +41,17 @@ final class UdpSocket {
     }
   }
 
-  /// Liest für immer auf einem eigenen Thread.
+  /// Schließen; der Lese-Thread endet damit.
+  func close() {
+    guard !closed else { return }
+    closed = true
+    shutdown(fd, SHUT_RDWR)
+    Darwin.close(fd)
+  }
+
+  /// Liest auf einem eigenen Thread, bis `close()`.
   func startReceiving(_ handler: @escaping (Data, sockaddr_in) -> Void) {
-    let thread = Thread { [fd] in
+    let thread = Thread { [fd, weak self] in
       var buffer = [UInt8](repeating: 0, count: 65536)
       while true {
         var from = sockaddr_in()
@@ -52,7 +61,11 @@ final class UdpSocket {
             recvfrom(fd, &buffer, buffer.count, 0, $0, &len)
           }
         }
-        if n > 0 { handler(Data(buffer[0..<n]), from) }
+        if n > 0 {
+          handler(Data(buffer[0..<n]), from)
+        } else if n < 0, self?.closed ?? true {
+          return
+        }
       }
     }
     thread.qualityOfService = .userInteractive

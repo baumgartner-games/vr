@@ -117,3 +117,73 @@ bool drawText(android_app* app, const std::vector<std::string>& lines, int w, in
   env->DeleteLocalRef(bmp);
   return true;
 }
+
+bool drawMenu(android_app* app, const std::string& title, const std::vector<MenuRow>& rows, int hover,
+              const std::string& status, int w, int h, int rowTop, int rowH, std::vector<uint8_t>& rgba) {
+  Env e(app);
+  JNIEnv* env = e.env;
+  jclass bmc = env->FindClass("android/graphics/Bitmap");
+  jclass cfc = env->FindClass("android/graphics/Bitmap$Config");
+  jobject argb = env->GetStaticObjectField(cfc, env->GetStaticFieldID(cfc, "ARGB_8888", "Landroid/graphics/Bitmap$Config;"));
+  jobject bmp = env->CallStaticObjectMethod(
+      bmc, env->GetStaticMethodID(bmc, "createBitmap", "(IILandroid/graphics/Bitmap$Config;)Landroid/graphics/Bitmap;"),
+      w, h, argb);
+  if (e.failed() || !bmp) return false;
+  env->CallVoidMethod(bmp, env->GetMethodID(bmc, "eraseColor", "(I)V"), (jint)0xF01A1F2A);
+  jclass cvc = env->FindClass("android/graphics/Canvas");
+  jobject canvas = env->NewObject(cvc, env->GetMethodID(cvc, "<init>", "(Landroid/graphics/Bitmap;)V"), bmp);
+  jclass pc = env->FindClass("android/graphics/Paint");
+  jobject paint = env->NewObject(pc, env->GetMethodID(pc, "<init>", "(I)V"), 1 /* ANTI_ALIAS_FLAG */);
+  jmethodID setColor = env->GetMethodID(pc, "setColor", "(I)V");
+  jmethodID setSize = env->GetMethodID(pc, "setTextSize", "(F)V");
+  jmethodID drawTextM = env->GetMethodID(cvc, "drawText", "(Ljava/lang/String;FFLandroid/graphics/Paint;)V");
+  jmethodID drawRect = env->GetMethodID(cvc, "drawRect", "(FFFFLandroid/graphics/Paint;)V");
+  jclass tfc = env->FindClass("android/graphics/Typeface");
+  jobject bold = env->GetStaticObjectField(tfc, env->GetStaticFieldID(tfc, "DEFAULT_BOLD", "Landroid/graphics/Typeface;"));
+  jobject normal = env->GetStaticObjectField(tfc, env->GetStaticFieldID(tfc, "DEFAULT", "Landroid/graphics/Typeface;"));
+  jmethodID setTypeface =
+      env->GetMethodID(pc, "setTypeface", "(Landroid/graphics/Typeface;)Landroid/graphics/Typeface;");
+  auto text = [&](const std::string& t, float x, float y, float size, jint color, bool b) {
+    env->CallVoidMethod(paint, setColor, color);
+    env->CallVoidMethod(paint, setSize, size);
+    env->CallObjectMethod(paint, setTypeface, b ? bold : normal);
+    jstring s = env->NewStringUTF(t.c_str());
+    env->CallVoidMethod(canvas, drawTextM, s, x, y, paint);
+    env->DeleteLocalRef(s);
+  };
+  auto rect = [&](float x0, float y0, float x1, float y1, jint color) {
+    env->CallVoidMethod(paint, setColor, color);
+    env->CallVoidMethod(canvas, drawRect, x0, y0, x1, y1, paint);
+  };
+  float pad = w * 0.04f;
+  text(title, pad, rowTop * 0.62f, rowTop * 0.42f, (jint)0xFFFFFFFF, true);
+  rect(pad, rowTop - 6.f, w - pad, rowTop - 4.f, (jint)0xFF3A4560);
+  // Viele Zeilen: zwei Spalten (menuColumns), die zweite beginnt bei der Hälfte.
+  int cols = menuColumns(rows.size()), perCol = (int(rows.size()) + cols - 1) / cols;
+  float colW = (w - pad) / cols;
+  for (size_t i = 0; i < rows.size(); i++) {
+    int c = int(i) / perCol;
+    float y0 = rowTop + rowH * float(int(i) % perCol);
+    float x0 = pad * 0.5f + c * colW, x1 = x0 + colW - pad * 0.5f, tx = x0 + pad * 0.5f;
+    if (int(i) == hover) rect(x0, y0 + 3, x1, y0 + rowH - 3, (jint)0xFF2F6FDE);
+    else if (rows[i].active) rect(x0, y0 + 3, x1, y0 + rowH - 3, (jint)0xFF2A3A30);
+    bool hasHint = !rows[i].hint.empty() && cols == 1;
+    text(rows[i].title + (rows[i].active ? "   (läuft)" : ""), tx, y0 + rowH * (hasHint ? 0.5f : 0.64f),
+         rowH * 0.38f, (jint)0xFFFFFFFF, true);
+    if (hasHint) text(rows[i].hint, tx, y0 + rowH * 0.85f, rowH * 0.25f, (jint)(int(i) == hover ? 0xFFDDE6FF : 0xFF9AA4B8), false);
+  }
+  text(status, pad, h - rowTop * 0.35f, rowTop * 0.3f, (jint)0xFFFFD27A, false);
+  if (e.failed()) return false;
+  void* px = nullptr;
+  if (AndroidBitmap_lockPixels(env, bmp, &px) != ANDROID_BITMAP_RESULT_SUCCESS) return false;
+  AndroidBitmapInfo info;
+  AndroidBitmap_getInfo(env, bmp, &info);
+  rgba.resize(size_t(w) * h * 4);
+  for (int y = 0; y < h; y++) memcpy(rgba.data() + size_t(y) * w * 4, (uint8_t*)px + size_t(y) * info.stride, size_t(w) * 4);
+  AndroidBitmap_unlockPixels(env, bmp);
+  env->CallVoidMethod(bmp, env->GetMethodID(bmc, "recycle", "()V"));
+  env->DeleteLocalRef(canvas);
+  env->DeleteLocalRef(paint);
+  env->DeleteLocalRef(bmp);
+  return true;
+}

@@ -134,6 +134,15 @@ void Net::onPacket(const uint8_t* buf, int n, const sockaddr_in& from) {
     case wire::kVideo:
       onVideo(buf, n);
       break;
+    case wire::kMenu: {
+      std::string text((const char*)buf + sizeof(wire::Header), n - sizeof(wire::Header));
+      std::lock_guard<std::mutex> l(menuMutex_);
+      if (text != menu_ || menuVersion_ == 0) {
+        menu_ = text;
+        menuVersion_++;
+      }
+      break;
+    }
     default:
       break;
   }
@@ -217,6 +226,16 @@ void Net::sendPose(wire::PosePacket& p) {
   wire::fillHeader(p.h, wire::kPose, needKey_ ? 1 : 0);
   HostInfo host = this->host();
   sendto(fd_, &p, sizeof(p), 0, (sockaddr*)&host.addr, sizeof(host.addr));
+}
+
+void Net::sendSelect(const std::string& id) {
+  if (!hasHost_) return;
+  std::vector<uint8_t> buf(sizeof(wire::Header) + id.size());
+  wire::fillHeader(*(wire::Header*)buf.data(), wire::kSelect);
+  memcpy(buf.data() + sizeof(wire::Header), id.data(), id.size());
+  HostInfo host = this->host();
+  // Zweimal: ein verlorenes Paket soll die Wahl nicht verschlucken (der Mac nimmt die zweite nicht doppelt).
+  for (int i = 0; i < 2; i++) sendto(fd_, buf.data(), buf.size(), 0, (sockaddr*)&host.addr, sizeof(host.addr));
 }
 
 void Net::sendStats(const std::string& text) {

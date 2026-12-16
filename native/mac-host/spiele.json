@@ -1,0 +1,96 @@
+{
+  "eingaben": {},
+  "spiele": [
+    {
+      "id": "gmod-dust2",
+      "titel": "Garry's Mod: de_dust2",
+      "hinweis": "Stick links laufen, Abzug rechts schießen, A springen",
+      "steam": 4000,
+      "zusatz": [
+        240
+      ],
+      "skript": [
+        "native/gmod-vr/spiel-starten.sh",
+        "de_dust2"
+      ],
+      "quelle": "gmod",
+      "fenster": "Garry",
+      "prozess": "GarrysMod_Signed.app/Contents/MacOS/gmod",
+      "umschalten": {
+        "udp": 47801,
+        "text": "CMD map de_dust2"
+      },
+      "umgebung": {
+        "BREITE": "3058",
+        "HOEHE": "1652"
+      },
+      "fps": 90
+    },
+    {
+      "id": "gmod-hl2-bahnhof",
+      "titel": "Garry's Mod: Half-Life 2 Bahnhof",
+      "hinweis": "Stick links laufen, X benutzen, Y Taschenlampe",
+      "steam": 4000,
+      "zusatz": [
+        220
+      ],
+      "skript": [
+        "native/gmod-vr/spiel-starten.sh",
+        "d1_trainstation_02"
+      ],
+      "quelle": "gmod",
+      "fenster": "Garry",
+      "prozess": "GarrysMod_Signed.app/Contents/MacOS/gmod",
+      "umschalten": {
+        "udp": 47801,
+        "text": "CMD map d1_trainstation_02"
+      },
+      "umgebung": {
+        "BREITE": "3058",
+        "HOEHE": "1652"
+      },
+      "fps": 90
+    },
+    {
+      "id": "gmod-construct",
+      "titel": "Garry's Mod: gm_construct",
+      "hinweis": "Sandbox, Griff rechts hebt auf",
+      "steam": 4000,
+      "skript": [
+        "native/gmod-vr/spiel-starten.sh",
+        "gm_construct"
+      ],
+      "quelle": "gmod",
+      "fenster": "Garry",
+      "prozess": "GarrysMod_Signed.app/Contents/MacOS/gmod",
+      "umschalten": {
+        "udp": 47801,
+        "text": "CMD map gm_construct"
+      },
+      "umgebung": {
+        "BREITE": "3058",
+        "HOEHE": "1652"
+      },
+      "fps": 90
+    },
+    {
+      "id": "thelab",
+      "titel": "The Lab (Windows, CrossOver)",
+      "hinweis": "Abzug greifen und zeigen, Stick teleportieren",
+      "datei": "~/Library/Application Support/CrossOver/Bottles/Steam/drive_c/Program Files (x86)/Steam/steamapps/common/The Lab/TheLab/win64/TheLab.exe",
+      "skript": [
+        "native/openxr-wine/vr-spiel-starten.sh",
+        "thelab"
+      ],
+      "quelle": "gmod",
+      "fenster": "BGVR XR",
+      "fps": 90
+    },
+    {
+      "id": "pruefraum",
+      "titel": "Prüfraum (Verbindungstest)",
+      "hinweis": "Schachbrett und Kugeln, vom Mac gerendert",
+      "quelle": "test"
+    }
+  ]
+}

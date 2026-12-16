@@ -39,6 +39,14 @@ class Net {
   void sendPose(wire::PosePacket& p);
   void sendStats(const std::string& text);
   void requestKey();
+  /// Spiel wählen (leer = zurück ins Menü).
+  void sendSelect(const std::string& id);
+  /// Neuester Menü-Text vom Mac und eine Nummer, die mit jedem neuen steigt (0 = nie bekommen).
+  int menu(std::string& text) {
+    std::lock_guard<std::mutex> l(menuMutex_);
+    text = menu_;
+    return menuVersion_;
+  }
   bool connected() const { return hasHost_; }
   HostInfo host() {
     std::lock_guard<std::mutex> l(hostMutex_);
@@ -48,6 +56,12 @@ class Net {
   int64_t clockOffset() const { return offset_; }
   int64_t rttNs() const { return bestRtt_; }
   bool needKey() const { return needKey_; }
+  /// Ein vollständiges Bild kam nicht in den Decoder (kein Eingabepuffer frei): alles Folgende
+  /// baut darauf auf — bis zum nächsten Schlüsselbild verwerfen und eines anfordern.
+  void lostAfterComplete() {
+    needKey_ = true;
+    framesDropped++;
+  }
 
   // Zähler je Sekunde (Netz-Thread schreibt, Bildschleife liest und setzt zurück).
   std::atomic<int> framesComplete{0}, framesDropped{0}, packets{0}, keyRequests{0};
@@ -60,6 +74,9 @@ class Net {
   void complete(FrameIn& f);
 
   std::function<void(FrameIn&)> onFrame_;
+  std::mutex menuMutex_;
+  std::string menu_;
+  int menuVersion_ = 0;
   int fd_ = -1;
   std::thread thread_;
   std::atomic<bool> stop_{false};

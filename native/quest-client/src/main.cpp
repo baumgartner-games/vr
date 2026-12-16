@@ -4,7 +4,13 @@
 // Zurück kommt H.264/HEVC in UDP-Stücken; MediaCodec dekodiert im Niedrig-Latenz-Modus in einen
 // AImageReader, das neueste Bild wird in die Swapchains gezeichnet und als Projektionsebene **mit
 // genau der Pose, mit der der Mac gerendert hat** eingereicht — die Laufzeit reprojiziert selbst.
-// Flache Quellen (ein Mac-Fenster) kommen als Quad-Ebene, 2,2 m vor dem Startpunkt.
+// Flache Quellen (ein Mac-Fenster) kommen als Leinwand (leicht gebogen, Zylinder-Ebene) vor dem Startpunkt.
+//
+// Spiele-Menü (docs/agents/spielemenue.md): Läuft der Mac-Host mit `--menue`, schickt er eine Liste
+// der installierten Spiele; die App zeigt sie als Tafel, man zeigt mit einem Controller darauf und
+// drückt den Abzug. Linker Menü-Knopf lang gedrückt: Spiel beenden, zurück zur Liste. Beide Sticks
+// drücken: die Tafel erscheint über dem laufenden Spiel, vor dem Blick (Spiel wechseln, weiterspielen,
+// beenden, Messtafel); das Spiel bekommt solange keine Knöpfe.
 //
 // Start mit festem Mac: adb shell am start -n de.baumgartner.vr.remote/android.app.NativeActivity --es host <IP>
 #define EGL_EGLEXT_PROTOTYPES
@@ -95,7 +101,7 @@ struct App {
   XrSessionState state = XR_SESSION_STATE_UNKNOWN;
   bool running = false;
   XrSpace world = XR_NULL_HANDLE, view = XR_NULL_HANDLE, local = XR_NULL_HANDLE;
-  bool hasLocalFloor = false, hasRefresh = false;
+  bool hasLocalFloor = false, hasRefresh = false, hasCylinder = false;
   PFN_xrConvertTimeToTimespecTimeKHR toTimespec = nullptr;
   PFN_xrConvertTimespecTimeToTimeKHR fromTimespec = nullptr;
   PFN_xrRequestDisplayRefreshRateFB requestRefresh = nullptr;
@@ -103,7 +109,7 @@ struct App {
 
   // Eingabe
   XrActionSet actionSet = XR_NULL_HANDLE;
-  XrAction aim, trigger, squeeze, stick, stickClick, lower, upper, thumbrest;
+  XrAction aim, trigger, squeeze, stick, stickClick, lower, upper, thumbrest, menuBtn;
   XrPath hands[2];
   XrSpace aimSpace[2];
 
@@ -114,7 +120,7 @@ struct App {
     std::vector<XrSwapchainImageOpenGLESKHR> images;
     std::vector<GLuint> fbos;
   };
-  Chain eyes[2], quad, stats;
+  Chain eyes[2], quad, stats, menuChain, cursorChain;
   bool showStats = true, statsReady = false, toggleHeld = false;
   std::vector<std::string> statsLines;
   int64_t swapFormat = 0;
@@ -152,7 +158,44 @@ struct App {
   int xrFrames = 0, newImages = 0;
   int64_t statsAt = 0;
   int64_t lastDisplayNs = 0;
+
+  // Spiele-Menü
+  struct Entry {
+    std::string id, title, hint;
+  };
+  int menuVersion = 0;
+  bool menuKnown = false;  // der Mac kann das Menü (läuft mit --menue)
+  std::vector<Entry> entries;
+  std::vector<Entry> tafel;          // was die Tafel gerade zeigt: Spiele, über dem Spiel dazu die Befehle
+  bool overlay = false;              // Tafel über dem laufenden Spiel (beide Sticks)
+  bool overlayTest = false;          // Prüfen ohne Hände: --es menuetest 1 öffnet sie einmal, sobald ein Spiel zu sehen ist
+  float menuYaw = 0, menuX = 0, menuZ = 0;  // wo die Tafel steht (LOCAL): Drehung um y, Mitte darunter
+  std::string activeId, activeStatus;
+  float canvasW = 3.6f, canvasDist = 2.2f, canvasRadius = 0, canvasHeight = 0;
+  bool rightScreen = true, rightInput = true;
+  std::string choiceId;  // eben gewählt; gilt, bis der Mac es bestätigt (oder 2,5 s vergangen sind)
+  int64_t choiceAt = 0, choiceSentAt = 0;
+  bool choicePending = false;
+  int hover = -1, nav = 0;
+  bool triggerHeld[2] = {false, false}, selectHeld = false, navHeld = false;
+  int64_t menuDownAt = 0, menuTapUntil = 0;
+  bool menuDown = false, menuLongDone = false;
+  std::string menuDrawn;
+  bool menuReady = false;
+  bool cursorVisible = false;
+  XrPosef cursorPose{};
+  // Zeiger auf der Leinwand eines Spiels (u, v je Hand, −1 = daneben) und der Punkt dazu.
+  float pointer[4] = {-1, -1, -1, -1};
+  bool pointerVisible = false;
+  XrPosef pointerPose{};
+  float videoAspect = 16.f / 9;
+  bool videoFlat = false;
 };
+
+// Die Tafel des Menüs: im LOCAL-Raum (Kopf beim Start bzw. nach dem Neu-Ausrichten), 1,4 m vor einem.
+constexpr int kMenuW = 1024, kMenuH = 1100, kMenuTop = 110;
+constexpr float kMenuDist = 1.4f, kMenuY = -0.05f, kMenuWidthM = 1.2f;
+constexpr float kMenuHeightM = kMenuWidthM * kMenuH / kMenuW;
 
 static App g;
 
@@ -260,6 +303,8 @@ static bool initXr() {
                                    XR_KHR_CONVERT_TIMESPEC_TIME_EXTENSION_NAME};
   g.hasLocalFloor = hasExtension(exts, XR_EXT_LOCAL_FLOOR_EXTENSION_NAME);
   if (g.hasLocalFloor) want.push_back(XR_EXT_LOCAL_FLOOR_EXTENSION_NAME);
+  g.hasCylinder = hasExtension(exts, XR_KHR_COMPOSITION_LAYER_CYLINDER_EXTENSION_NAME);
+  if (g.hasCylinder) want.push_back(XR_KHR_COMPOSITION_LAYER_CYLINDER_EXTENSION_NAME);
   g.hasRefresh = hasExtension(exts, XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME);
   if (g.hasRefresh) want.push_back(XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME);
 
@@ -353,6 +398,7 @@ static bool initXr() {
   action(&g.lower, "lower", XR_ACTION_TYPE_BOOLEAN_INPUT);
   action(&g.upper, "upper", XR_ACTION_TYPE_BOOLEAN_INPUT);
   action(&g.thumbrest, "thumbrest", XR_ACTION_TYPE_BOOLEAN_INPUT);
+  action(&g.menuBtn, "menu", XR_ACTION_TYPE_BOOLEAN_INPUT);
   std::vector<XrActionSuggestedBinding> b = {
       {g.aim, path("/user/hand/left/input/aim/pose")},
       {g.aim, path("/user/hand/right/input/aim/pose")},
@@ -370,6 +416,7 @@ static bool initXr() {
       {g.upper, path("/user/hand/right/input/b/click")},
       {g.thumbrest, path("/user/hand/left/input/thumbrest/touch")},
       {g.thumbrest, path("/user/hand/right/input/thumbrest/touch")},
+      {g.menuBtn, path("/user/hand/left/input/menu/click")},
   };
   XrInteractionProfileSuggestedBinding sb{XR_TYPE_INTERACTION_PROFILE_SUGGESTED_BINDING};
   sb.interactionProfile = path("/interaction_profiles/oculus/touch_controller");
@@ -480,7 +527,12 @@ static void onFrame(FrameIn& f) {
   }
   // Ohne Sperre: Neustarts passieren nur hier auf dem Netz-Thread, und das Warten auf einen
   // Eingabepuffer darf die Bildschleife nicht aufhalten.
-  g.decoder->feed(f.data.data(), f.data.size(), f.head.frameId);
+  if (!g.decoder->feed(f.data.data(), f.data.size(), f.head.frameId)) {
+    // Ohne dieses Bild zeigt der Decoder bis zum nächsten Schlüsselbild Matsch (Garry's Mod schickt
+    // nur auf Anfrage welche: verschmierte Wände in HL2, 14.12.2026).
+    LOG("Bild %u ging nicht in den Decoder, bitte Schlüsselbild", f.head.frameId);
+    g.net->lostAfterComplete();
+  }
 }
 
 static void onDecoded(int64_t pts) {
@@ -573,6 +625,332 @@ static XrPosef xrPose(const wire::Pose7& p) {
   return o;
 }
 
+// ---------------------------------------------------------------------------------------------
+// Spiele-Menü
+
+static std::vector<std::string> split(const std::string& s, char sep) {
+  std::vector<std::string> out;
+  size_t at = 0;
+  while (true) {
+    size_t next = s.find(sep, at);
+    out.push_back(s.substr(at, next == std::string::npos ? std::string::npos : next - at));
+    if (next == std::string::npos) break;
+    at = next + 1;
+  }
+  return out;
+}
+
+/// Eine Wahl an den Mac: sofort so tun, als liefe sie, bis der Mac es bestätigt.
+static void choose(const std::string& id) {
+  g.overlay = false;
+  if (id == "#weiter") return;
+  if (id == "#messtafel") {
+    g.showStats = !g.showStats;
+    return;
+  }
+  LOG("Menü: gewählt „%s“", id.empty() ? "(zurück ins Menü)" : id.c_str());
+  g.choiceId = id;
+  g.choiceAt = g.choiceSentAt = nowNs();
+  g.choicePending = true;
+  g.activeId = id;
+  g.activeStatus = id.empty() ? "" : "startet …";
+  g.haveImage = false;
+  g.net->sendSelect(id);
+}
+
+/// Eine Zeile der Tafel gewählt: das laufende Spiel noch einmal = weiterspielen.
+static void pick(const std::string& id) {
+  if (id == g.activeId) {
+    g.overlay = false;
+    return;
+  }
+  choose(id);
+}
+
+/// Linker Menü-Knopf: lang (0,8 s) = zurück ins Menü, kurz = ein Puls fürs Spiel.
+static void menuButton(bool down) {
+  int64_t now = nowNs();
+  if (down && !g.menuDown) {
+    g.menuDownAt = now;
+    g.menuLongDone = false;
+  }
+  if (down && !g.menuLongDone && now - g.menuDownAt > 800000000LL) {
+    g.menuLongDone = true;
+    if (g.menuKnown && !g.activeId.empty()) choose("");
+  }
+  if (!down && g.menuDown && !g.menuLongDone) g.menuTapUntil = now + 150000000LL;
+  g.menuDown = down;
+}
+
+/// Neuer Menü-Text vom Mac (Zeilen: aktiv/leinwand/rechte/spiel, Felder mit Tab).
+static void readMenu() {
+  std::string text;
+  int version = g.net->menu(text);
+  int64_t now = nowNs();
+  // Eigene Wahl noch nicht bestätigt: nach 1 s noch einmal schicken.
+  if (g.choicePending && now - g.choiceSentAt > 1000000000LL && now - g.choiceAt < 2500000000LL) {
+    g.choiceSentAt = now;
+    g.net->sendSelect(g.choiceId);
+  }
+  if (version == g.menuVersion) return;
+  g.menuVersion = version;
+  g.menuKnown = true;
+  g.entries.clear();
+  for (auto& line : split(text, '\n')) {
+    auto f = split(line, '\t');
+    if (f[0] == "aktiv" && f.size() >= 3) {
+      bool confirmed = f[1] == g.choiceId;
+      if (g.choicePending && !confirmed && now - g.choiceAt < 2500000000LL) continue;  // Mac ist noch nicht so weit
+      if (confirmed) g.choicePending = false;
+      if (f[1] != g.activeId) g.haveImage = false;
+      g.activeId = f[1];
+      g.activeStatus = f[2];
+    } else if (f[0] == "leinwand" && f.size() >= 5) {
+      g.canvasW = atof(f[1].c_str());
+      g.canvasDist = atof(f[2].c_str());
+      g.canvasRadius = atof(f[3].c_str());
+      g.canvasHeight = atof(f[4].c_str());
+    } else if (f[0] == "rechte" && f.size() >= 3) {
+      g.rightScreen = f[1] == "1";
+      g.rightInput = f[2] == "1";
+    } else if (f[0] == "spiel" && f.size() >= 3) {
+      g.entries.push_back({f[1], f[2], f.size() > 3 ? f[3] : ""});
+    }
+  }
+}
+
+static float rowHeight() {
+  int cols = menuColumns(g.tafel.size());
+  int n = std::max<int>(1, (int(g.tafel.size()) + cols - 1) / cols);
+  return std::min(78.f, float(kMenuH - kMenuTop - 70) / n);
+}
+
+/// Strahl eines Controllers (im LOCAL-Raum) auf die Leinwand eines Spiels (flach oder gebogen,
+/// genau wie sie gezeichnet wird): u, v (0…1, links oben 0,0) und der Trefferpunkt; false = daneben.
+static bool hitCanvas(const XrPosef& aim, float& u, float& v, XrPosef& at) {
+  const auto& q = aim.orientation;
+  float vx = 0, vy = 0, vz = -1;
+  float tx = 2 * (q.y * vz - q.z * vy), ty = 2 * (q.z * vx - q.x * vz), tz = 2 * (q.x * vy - q.y * vx);
+  float dx = vx + q.w * tx + (q.y * tz - q.z * ty);
+  float dy = vy + q.w * ty + (q.z * tx - q.x * tz);
+  float dz = vz + q.w * tz + (q.x * ty - q.y * tx);
+  const auto& o = aim.position;
+  float aspect = std::max(0.2f, g.videoAspect);
+  if (g.hasCylinder && g.canvasRadius > 0.5f) {
+    float R = g.canvasRadius, cz = R - g.canvasDist;
+    float a = std::min(3.f, g.canvasW / R), H = R * a / aspect;
+    // |(o + t d − c)_xz| = R, vom Inneren aus: die größere Lösung.
+    float px = o.x, pz = o.z - cz;
+    float A = dx * dx + dz * dz, B = 2 * (px * dx + pz * dz), C = px * px + pz * pz - R * R;
+    float disc = B * B - 4 * A * C;
+    if (A < 1e-6f || disc < 0) return false;
+    float t = (-B + sqrtf(disc)) / (2 * A);
+    if (t < 0) return false;
+    float x = px + dx * t, z = pz + dz * t, y = o.y + dy * t;
+    float ang = atan2f(x, -z);
+    u = ang / a + 0.5f;
+    v = 0.5f - (y - g.canvasHeight) / H;
+    if (u < 0 || u > 1 || v < 0 || v > 1) return false;
+    // Punkt etwas vor der Leinwand, zum Kopf gedreht wie die Leinwand an dieser Stelle.
+    float k = (R - 0.01f) / R;
+    at.position = {x * k, y, z * k + cz};
+    float half = -ang / 2;
+    at.orientation = {0, sinf(half), 0, cosf(half)};
+    return true;
+  }
+  float w = g.canvasW, H = w / aspect;
+  if (dz > -0.05f) return false;
+  float t = (-g.canvasDist - o.z) / dz;
+  if (t < 0) return false;
+  float x = o.x + dx * t, y = o.y + dy * t;
+  u = x / w + 0.5f;
+  v = 0.5f - (y - g.canvasHeight) / H;
+  if (u < 0 || u > 1 || v < 0 || v > 1) return false;
+  at.position = {x, y, -g.canvasDist + 0.01f};
+  at.orientation = {0, 0, 0, 1};
+  return true;
+}
+
+/// Strahl eines Controllers (im LOCAL-Raum) auf die Tafel: Zeile, -1 (Tafel, keine Zeile) oder
+/// -2 (daneben), und wo er trifft.
+static int hitMenu(const XrPosef& aim, XrPosef& at) {
+  const auto& q = aim.orientation;
+  // Zeigerichtung -z, gedreht: v' = v + w t + q × t mit t = 2 q × v
+  float vx = 0, vy = 0, vz = -1;
+  float tx = 2 * (q.y * vz - q.z * vy), ty = 2 * (q.z * vx - q.x * vz), tz = 2 * (q.x * vy - q.y * vx);
+  float dx = vx + q.w * tx + (q.y * tz - q.z * ty);
+  float dy = vy + q.w * ty + (q.z * tx - q.x * tz);
+  float dz = vz + q.w * tz + (q.x * ty - q.y * tx);
+  // In den Raum der Tafel (um menuYaw gedreht, Mitte bei menuX/menuZ).
+  float c = cosf(g.menuYaw), s = sinf(g.menuYaw);
+  float ox = aim.position.x - g.menuX, oz = aim.position.z - g.menuZ;
+  float px = c * ox - s * oz, pz = s * ox + c * oz;
+  float ddx = c * dx - s * dz, ddz = s * dx + c * dz;
+  dx = ddx;
+  dz = ddz;
+  if (dz > -0.05f) return -2;
+  float t = (-kMenuDist - pz) / dz;
+  if (t < 0) return -2;
+  float x = px + dx * t, y = aim.position.y + dy * t;
+  float u = x / kMenuWidthM + 0.5f, v = 0.5f - (y - kMenuY) / kMenuHeightM;
+  if (u < 0 || u > 1 || v < 0 || v > 1) return -2;
+  at.orientation = {0, sinf(g.menuYaw / 2), 0, cosf(g.menuYaw / 2)};
+  float lz = -kMenuDist + 0.01f;
+  at.position = {g.menuX + c * x + s * lz, y, g.menuZ - s * x + c * lz};
+  float py = v * kMenuH;
+  if (py < kMenuTop) return -1;
+  int row = int((py - kMenuTop) / rowHeight());
+  int cols = menuColumns(g.tafel.size()), perCol = (int(g.tafel.size()) + cols - 1) / cols;
+  if (row >= perCol) return -1;
+  row += std::min(cols - 1, int(u * cols)) * perCol;
+  return row < (int)g.tafel.size() ? row : -1;
+}
+
+/// Wird die Tafel gezeigt? Ohne Mac, im Menü, oder solange das gewählte Spiel noch kein Bild hat.
+static bool menuVisible() {
+  if (!g.net->connected()) return true;
+  if (!g.menuKnown) return false;
+  return g.overlay || g.activeId.empty() || !g.haveImage;
+}
+
+/// Je Bild der Brille: Zeigen, Wählen, Tafel neu zeichnen, wenn sich etwas geändert hat.
+static void updateMenu(XrTime displayTime) {
+  if (g.net->connected()) readMenu();
+  g.cursorVisible = false;
+  if (!menuVisible()) return;
+  g.tafel = g.entries;
+  if (g.overlay) {
+    g.tafel.insert(g.tafel.begin(), {"#weiter", "Weiterspielen", "beide Sticks"});
+    g.tafel.push_back({"#messtafel", g.showStats ? "Messtafel aus" : "Messtafel an", ""});
+    g.tafel.push_back({"", "Spiel beenden", "zurück zur Liste"});
+  }
+  if (!g.net->connected()) {
+    // Ohne Mac synchronisiert sendPose nicht — die Knöpfe hier selbst holen.
+    XrActiveActionSet active{g.actionSet, XR_NULL_PATH};
+    XrActionsSyncInfo sync{XR_TYPE_ACTIONS_SYNC_INFO};
+    sync.countActiveActionSets = 1;
+    sync.activeActionSets = &active;
+    xrSyncActions(g.session, &sync);
+  }
+  // Zeigen: die Hand, deren Strahl die Tafel trifft (rechts zuerst).
+  int hover = -1;
+  bool triggerNow[2] = {false, false};
+  XrActionStateGetInfo gi{XR_TYPE_ACTION_STATE_GET_INFO};
+  for (int i = 1; i >= 0; i--) {
+    XrSpaceLocation hl{XR_TYPE_SPACE_LOCATION};
+    xrLocateSpace(g.aimSpace[i], g.local, displayTime, &hl);
+    gi.subactionPath = g.hands[i];
+    gi.action = g.trigger;
+    XrActionStateFloat f{XR_TYPE_ACTION_STATE_FLOAT};
+    xrGetActionStateFloat(g.session, &gi, &f);
+    triggerNow[i] = f.currentState > 0.6f;
+    if (!(hl.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT) || g.cursorVisible) continue;
+    XrPosef at;
+    int row = hitMenu(hl.pose, at);
+    if (row != -2) {
+      g.cursorVisible = true;
+      g.cursorPose = at;
+      hover = row;
+      if (row >= 0 && triggerNow[i] && !g.triggerHeld[i]) pick(g.tafel[row].id);
+    }
+  }
+  for (int i = 0; i < 2; i++) g.triggerHeld[i] = triggerNow[i];
+  // Ohne Zeigen: Stick hoch/runter wählt eine Zeile, A/X startet sie.
+  XrActionStateVector2f v{XR_TYPE_ACTION_STATE_VECTOR2F};
+  XrActionStateBoolean b{XR_TYPE_ACTION_STATE_BOOLEAN};
+  float sy = 0;
+  bool press = false;
+  for (int i = 0; i < 2; i++) {
+    gi.subactionPath = g.hands[i];
+    gi.action = g.stick;
+    xrGetActionStateVector2f(g.session, &gi, &v);
+    if (fabsf(v.currentState.y) > fabsf(sy)) sy = v.currentState.y;
+    gi.action = g.lower;
+    xrGetActionStateBoolean(g.session, &gi, &b);
+    press = press || b.currentState;
+  }
+  int n = g.tafel.size();
+  if (fabsf(sy) > 0.6f && !g.navHeld && n > 0) g.nav = (g.nav + (sy > 0 ? n - 1 : 1)) % n;
+  g.navHeld = fabsf(sy) > 0.6f;
+  if (g.nav >= n) g.nav = 0;
+  if (hover < 0 && !g.cursorVisible && n > 0) hover = g.nav;
+  if (hover >= 0) g.nav = hover;
+  if (press && !g.selectHeld && hover >= 0) pick(g.tafel[hover].id);
+  g.selectHeld = press;
+
+  // Tafel zeichnen (nur wenn sich etwas geändert hat).
+  std::vector<MenuRow> rows;
+  std::string title = g.overlay ? "Spiel wechseln" : "BGVR Spiele", status, activeTitle;
+  for (auto& e : g.tafel) {
+    rows.push_back({e.title, e.hint, e.id == g.activeId});
+    if (e.id == g.activeId) activeTitle = e.title;
+  }
+  if (!g.net->connected()) {
+    title = "Suche den Mac …";
+    rows.clear();
+    status = "Läuft der Dienst bgvr-host am Mac? Gleiches WLAN?";
+  } else if (g.overlay) {
+    status = "Zeigen + Abzug wählt   ·   beide Sticks = weiterspielen";
+  } else if (!g.activeId.empty()) {
+    status = activeTitle + ": " + g.activeStatus + "   ·   Menü-Knopf links lang = zurück";
+  } else if (!g.rightScreen) {
+    status = "Am Mac fehlt die Freigabe „Bildschirmaufnahme“ für BGVR Host";
+  } else if (n == 0) {
+    status = "Keine Spiele installiert (spiele.json)";
+  } else {
+    status = "Zeigen + Abzug wählt   ·   Stick + A/X geht auch";
+  }
+  std::string key = title + "|" + status + "|" + std::to_string(hover);
+  for (auto& r : rows) key += "|" + r.title + r.hint + (r.active ? "*" : "");
+  key += g.overlay ? "|o" : "";
+  if (key == g.menuDrawn && g.menuReady) return;
+  std::vector<uint8_t> px;
+  if (!drawMenu(g.android, title, rows, hover, status, kMenuW, kMenuH, kMenuTop, int(rowHeight()), px)) return;
+  g.menuDrawn = key;
+  makeChain(g.menuChain, kMenuW, kMenuH);
+  uint32_t idx;
+  XrSwapchainImageAcquireInfo ai{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
+  xrAcquireSwapchainImage(g.menuChain.handle, &ai, &idx);
+  XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};
+  wi.timeout = XR_INFINITE_DURATION;
+  xrWaitSwapchainImage(g.menuChain.handle, &wi);
+  glBindTexture(GL_TEXTURE_2D, g.menuChain.images[idx].image);
+  for (int y = 0; y < kMenuH; y++)
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, kMenuH - 1 - y, kMenuW, 1, GL_RGBA, GL_UNSIGNED_BYTE,
+                    px.data() + size_t(y) * kMenuW * 4);
+  glBindTexture(GL_TEXTURE_2D, 0);
+  XrSwapchainImageReleaseInfo ri{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
+  xrReleaseSwapchainImage(g.menuChain.handle, &ri);
+  if (!g.cursorChain.handle) {
+    // Zeiger: ein kleines helles Quadrat, einmal gefüllt.
+    makeChain(g.cursorChain, 8, 8);
+    xrAcquireSwapchainImage(g.cursorChain.handle, &ai, &idx);
+    xrWaitSwapchainImage(g.cursorChain.handle, &wi);
+    glBindFramebuffer(GL_FRAMEBUFFER, g.cursorChain.fbos[idx]);
+    glViewport(0, 0, 8, 8);
+    glClearColor(0.6f, 0.85f, 1.f, 1.f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    xrReleaseSwapchainImage(g.cursorChain.handle, &ri);
+  }
+  g.menuReady = true;
+}
+
+/// Tafel über dem Spiel öffnen: 1,4 m vor dem Blick (nur Drehung um y), auf Kopfhöhe.
+static void openOverlay(XrTime displayTime) {
+  XrSpaceLocation hl{XR_TYPE_SPACE_LOCATION};
+  xrLocateSpace(g.view, g.local, displayTime, &hl);
+  if (!(hl.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) return;
+  const auto& q = hl.pose.orientation;
+  // Blickrichtung (−z gedreht) in der Ebene: Gieren.
+  float fx = -2 * (q.x * q.z + q.w * q.y), fz = -(1 - 2 * (q.x * q.x + q.y * q.y));
+  g.menuYaw = atan2f(-fx, -fz);
+  g.menuX = hl.pose.position.x;
+  g.menuZ = hl.pose.position.z;
+  g.nav = 0;  // „Weiterspielen“
+  LOG("Menü über dem Spiel (beide Sticks)");
+}
+
 static void sendPose(XrTime displayTime, const XrView* views) {
   wire::PosePacket p{};
   p.seq = ++g.poseSeq;
@@ -643,10 +1021,54 @@ static void sendPose(XrTime displayTime, const XrView* views) {
     xrGetActionStateVector2f(g.session, &gi, &v);
     h.axes[2] = v.currentState.x;
     h.axes[3] = -v.currentState.y;  // Gamepad: oben = negativ
+    if (i == 0) {
+      gi.action = g.menuBtn;
+      xrGetActionStateBoolean(g.session, &gi, &b);
+      menuButton(b.currentState);
+    }
   }
+  // Zeiger auf der Leinwand (nur flache Spiele mit Menü; im LOCAL-Raum, in dem die Leinwand steht).
+  g.pointerVisible = false;
+  for (int i = 1; i >= 0; i--) {
+    p.pointer[i * 2] = p.pointer[i * 2 + 1] = -1;
+    if (!g.videoFlat || !g.menuKnown || menuVisible()) continue;
+    XrSpaceLocation hl{XR_TYPE_SPACE_LOCATION};
+    xrLocateSpace(g.aimSpace[i], g.local, displayTime, &hl);
+    if (!(hl.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) continue;
+    float u, v;
+    XrPosef at;
+    if (!hitCanvas(hl.pose, u, v, at)) continue;
+    p.pointer[i * 2] = u;
+    p.pointer[i * 2 + 1] = v;
+    if (i == 1 || !g.pointerVisible) {
+      if (!g.pointerVisible) g.pointerPose = at;
+      g.pointerVisible = true;
+    }
+  }
+  // Menü-Knopf kurz gedrückt: ein kurzer Puls als Knopf 2 der linken Hand (das Spiel bekommt z. B. Esc).
+  p.hands[0].buttons[2] = nowNs() < g.menuTapUntil ? 1.f : 0.f;
   bool both = p.hands[0].buttons[3] > 0.5f && p.hands[1].buttons[3] > 0.5f;
-  if (both && !g.toggleHeld) g.showStats = !g.showStats;
+  if (g.overlayTest && g.menuKnown && !g.activeId.empty() && g.haveImage) {
+    g.overlayTest = false;
+    g.overlay = true;
+    openOverlay(displayTime);
+  }
+  if (both && !g.toggleHeld) {
+    if (g.menuKnown && !g.activeId.empty() && g.haveImage) {
+      g.overlay = !g.overlay;
+      if (g.overlay) openOverlay(displayTime);
+    } else if (!g.menuKnown) {
+      g.showStats = !g.showStats;  // Mac ohne Menü: wie früher die Messtafel
+    }
+  }
   g.toggleHeld = both;
+  // Solange die Tafel über dem Spiel liegt, bekommt das Spiel keine Knöpfe und Sticks
+  // (sonst schießt der Abzug beim Wählen); die Hände bewegen sich weiter.
+  if (g.overlay || (both && g.menuKnown))
+    for (auto& h : p.hands) {
+      for (auto& b : h.buttons) b = 0;
+      for (auto& a : h.axes) a = 0;
+    }
   p.sendNs = nowNs();
   g.sent[p.seq & 1023] = {p.sendNs, displayTime, displayTime - xrNow(p.sendNs)};
   g.net->sendPose(p);
@@ -726,6 +1148,7 @@ static void frame() {
   xrLocateViews(g.session, &vli, &vs, 2, &vc, views);
   int64_t frameStart = nowNs();
   if (g.net->connected()) sendPose(fs.predictedDisplayTime, views);
+  updateMenu(fs.predictedDisplayTime);
   // Spät zugreifen: Ein Bild, das in den nächsten ms fertig wird, kommt noch in dieses Bild der Brille
   // statt erst ins nächste. Das Zeichnen selbst kostet unter 1 ms GPU.
   if (g.latchMs > 0) {
@@ -769,9 +1192,13 @@ static void frame() {
   XrCompositionLayerProjectionView pv[2] = {{XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW},
                                             {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}};
   XrCompositionLayerQuad quad{XR_TYPE_COMPOSITION_LAYER_QUAD};
-  if (g.haveImage && fs.shouldRender) {
+  XrCompositionLayerCylinderKHR cyl{XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR};
+  // Mit Menü: Bilder nur, solange ein Spiel läuft (nach „zurück“ kommen noch alte an).
+  bool showVideo = g.haveImage && (!g.menuKnown || !g.activeId.empty());
+  if (showVideo && fs.shouldRender) {
     const auto& h = g.shown.head;
     bool flip = h.flags & wire::kFlipY;
+    g.videoFlat = h.flags & wire::kFlat;
     if (h.flags & wire::kFlat) {
       makeChain(g.quad, h.width, h.height);
       drawInto(g.quad, 0, 1, flip);
@@ -780,9 +1207,26 @@ static void frame() {
       quad.subImage.swapchain = g.quad.handle;
       quad.subImage.imageRect = {{0, 0}, {g.quad.w, g.quad.h}};
       quad.pose.orientation.w = 1;
-      quad.pose.position = {0, 0, -2.2f};
-      quad.size = {3.2f, 3.2f * h.height / std::max<int>(1, h.width)};
-      layers.push_back((XrCompositionLayerBaseHeader*)&quad);
+      float aspect = float(h.width) / std::max<int>(1, h.height);
+      g.videoAspect = aspect;
+      if (g.menuKnown && g.hasCylinder && g.canvasRadius > 0.5f) {
+        // Leicht gebogene Leinwand, fest im Raum: Mittelpunkt des Zylinders so weit vor dem Kopf,
+        // dass die Leinwand `canvasDist` entfernt steht.
+        cyl.space = g.local;
+        cyl.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+        cyl.subImage = quad.subImage;
+        cyl.pose.orientation.w = 1;
+        cyl.pose.position = {0, g.canvasHeight, g.canvasRadius - g.canvasDist};
+        cyl.radius = g.canvasRadius;
+        cyl.centralAngle = std::min(3.f, g.canvasW / g.canvasRadius);
+        cyl.aspectRatio = aspect;
+        layers.push_back((XrCompositionLayerBaseHeader*)&cyl);
+      } else {
+        float w = g.menuKnown ? g.canvasW : 3.2f;
+        quad.pose.position = {0, g.menuKnown ? g.canvasHeight : 0.f, g.menuKnown ? -g.canvasDist : -2.2f};
+        quad.size = {w, w / aspect};
+        layers.push_back((XrCompositionLayerBaseHeader*)&quad);
+      }
     } else {
       int ew = h.width / 2;
       for (int e = 0; e < 2; e++) {
@@ -800,8 +1244,40 @@ static void frame() {
       layers.push_back((XrCompositionLayerBaseHeader*)&proj);
     }
   }
+  XrCompositionLayerQuad menuQuad{XR_TYPE_COMPOSITION_LAYER_QUAD}, cursorQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+  XrCompositionLayerQuad pointerQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+  // Punkt, wo der Controller auf die Leinwand zeigt — sofort, die Maus des Spiels folgt mit dem Video.
+  if (showVideo && fs.shouldRender && g.pointerVisible && g.menuReady && !menuVisible()) {
+    pointerQuad.space = g.local;
+    pointerQuad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+    pointerQuad.subImage.swapchain = g.cursorChain.handle;
+    pointerQuad.subImage.imageRect = {{0, 0}, {8, 8}};
+    pointerQuad.pose = g.pointerPose;
+    pointerQuad.size = {0.018f, 0.018f};
+    layers.push_back((XrCompositionLayerBaseHeader*)&pointerQuad);
+  }
+  if (menuVisible() && g.menuReady && fs.shouldRender) {
+    menuQuad.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+    menuQuad.space = g.local;
+    menuQuad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+    menuQuad.subImage.swapchain = g.menuChain.handle;
+    menuQuad.subImage.imageRect = {{0, 0}, {g.menuChain.w, g.menuChain.h}};
+    menuQuad.pose.orientation = {0, sinf(g.menuYaw / 2), 0, cosf(g.menuYaw / 2)};
+    menuQuad.pose.position = {g.menuX - sinf(g.menuYaw) * kMenuDist, kMenuY, g.menuZ - cosf(g.menuYaw) * kMenuDist};
+    menuQuad.size = {kMenuWidthM, kMenuHeightM};
+    layers.push_back((XrCompositionLayerBaseHeader*)&menuQuad);
+    if (g.cursorVisible) {
+      cursorQuad.space = g.local;
+      cursorQuad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+      cursorQuad.subImage.swapchain = g.cursorChain.handle;
+      cursorQuad.subImage.imageRect = {{0, 0}, {8, 8}};
+      cursorQuad.pose = g.cursorPose;
+      cursorQuad.size = {0.014f, 0.014f};
+      layers.push_back((XrCompositionLayerBaseHeader*)&cursorQuad);
+    }
+  }
   XrCompositionLayerQuad statsQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
-  if (g.showStats && g.statsReady && fs.shouldRender) {
+  if (g.showStats && g.statsReady && fs.shouldRender && !(menuVisible() && g.menuReady)) {
     statsQuad.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
     statsQuad.space = g.view;
     statsQuad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
@@ -876,6 +1352,7 @@ void android_main(android_app* app) {
   g.net = new Net(onFrame);
   std::string host = intentString(app, "host");
   g.showStats = intentString(app, "stats") != "0";
+  g.overlayTest = intentString(app, "menuetest") == "1";
   std::string latch = intentString(app, "latch");
   if (!latch.empty()) g.latchMs = atof(latch.c_str());
   if (intentString(app, "wifilock") != "0")

@@ -88,7 +88,8 @@ Quest (native/quest-client, unverändert)        Mac
 | Quest | Garry's Mod |
 | --- | --- |
 | linker Stick | laufen (Kopfrichtung) |
-| linker Griff | schneller (+speed) |
+| linker Griff | greifen, halten, werfen; am Vordergriff langer Waffen: zweihändig zielen |
+| linker Stick ganz ausgelenkt | schneller (+speed) |
 | linker Abzug | Sekundärfeuer (+attack2) |
 | linker Stick drücken | Raum neu ausrichten (Kopf über die Figur, Höhe neu) |
 | X | benutzen (+use) |
@@ -96,11 +97,44 @@ Quest (native/quest-client, unverändert)        Mac
 | rechter Stick links/rechts | drehen in 30°-Schritten |
 | rechter Stick unten | ducken |
 | rechter Abzug | schießen (+attack), Zielen mit der rechten Hand |
-| rechter Griff | benutzen (+use); mit der Gravity Gun: aufheben (+attack2) |
+| rechter Griff | greifen, halten, werfen; ist nichts in Reichweite: benutzen (+use), mit der Gravity Gun aufheben (+attack2) |
 | A | springen |
 | B | nächste Waffe |
 | rechter Stick drücken | nachladen |
 | beide Sticks drücken | Messtafel der Quest-App an/aus |
+
+## Hände wie in Half-Life: Alyx (14.12.2026)
+
+`autorun/client/bgvr_haende.lua` erkennt, `autorun/server/bgvr_haende_sv.lua`
+rechnet. Der Client schickt 90-mal je Sekunde beide Hände (`bgvr_hands`) und
+Greifen/Loslassen (`bgvr_grab`), der Server hält eine kurze Spur je Hand.
+
+- **Greifen:** Griff drücken, wenn die Hand höchstens 9 E (≈ 23 cm) an einem
+  Physikobjekt ist. Was die Hand greifen würde, ist blau getönt, was sie hält,
+  gelb (kein `halo.Add`: das macht beim Rendern je Auge das Bild weiß). Das Ding
+  folgt der Hand über `ComputeShadowControl`, also mit Physik: es stößt an und
+  bleibt hängen; mehr als 60 E von der Hand weg lässt die Hand los. Bis 250 kg,
+  bei Ragdolls das nächste Knochenstück. Waffen am Boden und `item_*` nimmt die
+  Hand direkt auf. Von Hand zu Hand übergeben geht.
+- **Werfen:** Loslassen gibt dem Ding die Geschwindigkeit des Griffpunkts über
+  die letzten 80 ms.
+- **Zweihändig:** SMG, AR2, Schrotflinte, Armbrust, RPG, Annabelle. Ein Punkt
+  14 E vor der rechten Hand zeigt den Vordergriff. Greift die linke Hand dort
+  (näher als 10 E), zielt die Waffe von der rechten zur linken Hand, für
+  Kugeln, Bild der Waffe und Zielstrahl (`BGVR.aimAngle`).
+- **Brecheisen und Stunstick schwingen:** Die Spitze (20 E vor der Hand) zieht
+  eine Spur; ist sie schneller als 110 E/s (≈ 2,8 m/s) und trifft die Spur
+  etwas, gibt es 10 bis 60 Schaden je nach Tempo, Stoß, Klang und Einschlag.
+  Dasselbe Ziel höchstens alle 0,35 s. Der Abzug schlägt weiter wie gewohnt.
+
+Ohne Brille prüfen: `quest-nachstellen.py --ablauf=drehbuch.json` spielt Hände
+und Knöpfe nach Schlüsselbildern ab (Format im Kopf des Skripts),
+`bgvr_test_ding <modell> [vor] [links] [hoch] [schwebt]` stellt ein Ding an die
+nachgestellte Hand, `bgvr_test_wo` sagt, wo es ist und wie schnell.
+`bgvr_haende_debug 1` und `bgvr_haende_debug_sv 1` schreiben Greifen, Würfe und
+Schläge ins Protokoll. Gemessen am 14.12.: Melone gegriffen, 25 cm gehoben,
+geworfen; SMG zweihändig geführt; Holzkiste mit 410 E/s geschlagen (48 Schaden,
+zerbrochen).
 
 ## Installieren
 
