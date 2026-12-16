@@ -446,5 +446,6 @@ Gewünscht, nachdem The Lab lief: _„ich habe kein Ausgabe Ton an der Quest?"_
 - Statuszeile der Quest: `ton 200/s pegel 23% puffer 48 ms leer 0 gekuerzt 0`. `pegel` ist der
   lauteste Wert der Sekunde, so lässt sich ohne Brille prüfen, ob wirklich Ton ankommt
   (`afplay /System/Library/Sounds/Glass.aiff` → ≈ 19 %).
-- Der Mac spielt weiter mit, die Lautstärke regelt man am Mac (ScreenCaptureKit nimmt vor dem
-  Lautstärkeregler auf, also kann man den Mac leise drehen).
+- ScreenCaptureKit nimmt vor dem Lautstärkeregler auf: Der Mac darf stumm oder auf 0 stehen, die
+  Quest bekommt trotzdem vollen Ton (geprüft: stumm und Lautstärke 0, Testklang 19 % Pegel). Leiser
+  wird es nur an der Quest selbst.
