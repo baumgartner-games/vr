@@ -17,6 +17,7 @@
 #include <windows.h>
 #include <d3d11.h>
 #include <dxgi.h>
+#include <d3dcompiler.h>
 
 #define XR_USE_PLATFORM_WIN32
 #define XR_USE_GRAPHICS_API_D3D11
@@ -266,6 +267,7 @@ struct Swapchain {
   uint32_t next = 0;
   int lastReleased = -1;
   std::vector<uint32_t> acquired;
+  std::vector<ID3D11ShaderResourceView*> srvs;  // je Bild, für die skalierende Ausgabe
 };
 
 struct FrameRec {
@@ -293,6 +295,17 @@ struct Session {
   ID3D11Texture2D* strip = nullptr;
   DXGI_FORMAT backFormat = DXGI_FORMAT_UNKNOWN;
   int eyeW = 0, eyeH = 0;
+  ID3D11RenderTargetView* backRtv = nullptr;
+  // Skalieren: Spiele wie The Lab ändern ihre Bildgröße laufend, das Fenster bleibt fest.
+  ID3D11VertexShader* vs = nullptr;
+  ID3D11PixelShader* ps = nullptr;
+  ID3D11SamplerState* sampler = nullptr;
+  ID3D11Buffer* cb = nullptr;
+  ID3D11RasterizerState* rs = nullptr;
+  ID3D11BlendState* blend = nullptr;
+  ID3D11DepthStencilState* dss = nullptr;
+  bool blitFailed = false;
+  bool srgbWindowFailed = false;
   int frameCount = 0;
 };
 
@@ -753,6 +766,8 @@ static XrResult XRAPI_CALL xrCreateSwapchain_(XrSession session, const XrSwapcha
 
 static XrResult XRAPI_CALL xrDestroySwapchain_(XrSwapchain swapchain) {
   auto* sc = obj<Swapchain>((uint64_t)swapchain);
+  for (auto* v : sc->srvs)
+    if (v) v->Release();
   for (auto* t : sc->images) t->Release();
   delete sc;
   return XR_SUCCESS;
@@ -795,6 +810,10 @@ static bool makeWindow(Session* s, int eyeW, int eyeH, DXGI_FORMAT fmt) {
   if (s->swap) {
     s->swap->Release();
     s->swap = nullptr;
+  }
+  if (s->backRtv) {
+    s->backRtv->Release();
+    s->backRtv = nullptr;
   }
   if (s->back) {
     s->back->Release();
@@ -841,6 +860,7 @@ static bool makeWindow(Session* s, int eyeW, int eyeH, DXGI_FORMAT fmt) {
     return false;
   }
   s->swap->GetBuffer(0, __uuidof(ID3D11Texture2D), (void**)&s->back);
+  s->device->CreateRenderTargetView(s->back, nullptr, &s->backRtv);
   if (!s->strip) {
     D3D11_TEXTURE2D_DESC d{};
     d.Width = 34 * 8;
@@ -880,10 +900,182 @@ static void drawStrip(Session* s, uint16_t seq) {
 static DXGI_FORMAT windowFormatFor(DXGI_FORMAT f) {
   switch (f) {
     case DXGI_FORMAT_B8G8R8A8_UNORM:
-    case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB:
     case DXGI_FORMAT_B8G8R8A8_TYPELESS: return DXGI_FORMAT_B8G8R8A8_UNORM;
+    case DXGI_FORMAT_B8G8R8A8_UNORM_SRGB: return DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+    case DXGI_FORMAT_R8G8B8A8_UNORM_SRGB: return DXGI_FORMAT_R8G8B8A8_UNORM_SRGB;
     default: return DXGI_FORMAT_R8G8B8A8_UNORM;
   }
+}
+
+
+// ---------------------------------------------------------------- Skalieren
+// sRGB-Bild → sRGB-Fenster: der Sampler entschlüsselt, das Ziel verschlüsselt wieder, die Bytes
+// bleiben (bis auf Filterung) wie vom Spiel gerendert.
+static const char* kBlitHlsl = R"(
+cbuffer C : register(b0) { float4 rect; float slice; float3 pad; };
+Texture2DArray t : register(t0);
+SamplerState sm : register(s0);
+struct V { float4 p : SV_Position; float2 uv : TEXCOORD0; };
+V vs(uint id : SV_VertexID) {
+  V o; float2 q = float2((id << 1) & 2, id & 2);
+  o.p = float4(q * float2(2, -2) + float2(-1, 1), 0, 1);
+  o.uv = rect.xy + q * rect.zw; return o; }
+float4 ps(V i) : SV_Target { return float4(t.Sample(sm, float3(i.uv, slice)).rgb, 1); }
+)";
+
+static bool initBlit(Session* s) {
+  if (s->vs) return true;
+  if (s->blitFailed) return false;
+  ID3DBlob *vb = nullptr, *pb = nullptr, *err = nullptr;
+  HRESULT hr = D3DCompile(kBlitHlsl, strlen(kBlitHlsl), "blit", nullptr, nullptr, "vs", "vs_4_0", 0, 0, &vb, &err);
+  if (SUCCEEDED(hr)) hr = D3DCompile(kBlitHlsl, strlen(kBlitHlsl), "blit", nullptr, nullptr, "ps", "ps_4_0", 0, 0, &pb, &err);
+  if (FAILED(hr)) {
+    logf("Shader geht nicht: %s", err ? (const char*)err->GetBufferPointer() : "?");
+    s->blitFailed = true;
+    return false;
+  }
+  s->device->CreateVertexShader(vb->GetBufferPointer(), vb->GetBufferSize(), nullptr, &s->vs);
+  s->device->CreatePixelShader(pb->GetBufferPointer(), pb->GetBufferSize(), nullptr, &s->ps);
+  vb->Release();
+  pb->Release();
+  D3D11_SAMPLER_DESC sd{};
+  sd.Filter = D3D11_FILTER_MIN_MAG_MIP_LINEAR;
+  sd.AddressU = sd.AddressV = sd.AddressW = D3D11_TEXTURE_ADDRESS_CLAMP;
+  sd.MaxLOD = D3D11_FLOAT32_MAX;
+  s->device->CreateSamplerState(&sd, &s->sampler);
+  D3D11_BUFFER_DESC bd{};
+  bd.ByteWidth = 32;
+  bd.Usage = D3D11_USAGE_DEFAULT;
+  bd.BindFlags = D3D11_BIND_CONSTANT_BUFFER;
+  s->device->CreateBuffer(&bd, nullptr, &s->cb);
+  D3D11_RASTERIZER_DESC rd{};
+  rd.FillMode = D3D11_FILL_SOLID;
+  rd.CullMode = D3D11_CULL_NONE;
+  rd.DepthClipEnable = TRUE;
+  s->device->CreateRasterizerState(&rd, &s->rs);
+  D3D11_BLEND_DESC bl{};
+  bl.RenderTarget[0].RenderTargetWriteMask = D3D11_COLOR_WRITE_ENABLE_ALL;
+  s->device->CreateBlendState(&bl, &s->blend);
+  D3D11_DEPTH_STENCIL_DESC dd{};
+  s->device->CreateDepthStencilState(&dd, &s->dss);
+  bool ok = s->vs && s->ps && s->sampler && s->cb && s->rs && s->blend && s->dss;
+  if (!ok) s->blitFailed = true;
+  logf("Skalieren %s", ok ? "bereit" : "geht nicht");
+  return ok;
+}
+
+static ID3D11ShaderResourceView* srvFor(Session* s, Swapchain* sc, int img) {
+  if (sc->srvs.size() != sc->images.size()) sc->srvs.assign(sc->images.size(), nullptr);
+  if (!sc->srvs[img]) {
+    D3D11_SHADER_RESOURCE_VIEW_DESC d{};
+    d.Format = (DXGI_FORMAT)sc->info.format;
+    d.ViewDimension = D3D11_SRV_DIMENSION_TEXTURE2DARRAY;
+    d.Texture2DArray.MipLevels = 1;
+    d.Texture2DArray.ArraySize = std::max<uint32_t>(1, sc->info.arraySize);
+    HRESULT hr = s->device->CreateShaderResourceView(sc->images[img], &d, &sc->srvs[img]);
+    if (FAILED(hr)) logf("SRV geht nicht: 0x%08lx, Format %d", hr, (int)d.Format);
+  }
+  return sc->srvs[img];
+}
+
+/// Zeichnet beide Augen skaliert ins Fenster. Sichert vorher den Zustand des Spiels im Kontext.
+static bool blitEyes(Session* s, const XrCompositionLayerProjection* proj) {
+  if (!initBlit(s) || !s->backRtv) return false;
+  ID3D11DeviceContext* c = s->context;
+  // sichern
+  D3D11_PRIMITIVE_TOPOLOGY topo;
+  c->IAGetPrimitiveTopology(&topo);
+  ID3D11InputLayout* il = nullptr;
+  c->IAGetInputLayout(&il);
+  ID3D11VertexShader* ovs = nullptr;
+  c->VSGetShader(&ovs, nullptr, nullptr);
+  ID3D11PixelShader* ops = nullptr;
+  c->PSGetShader(&ops, nullptr, nullptr);
+  ID3D11GeometryShader* ogs = nullptr;
+  c->GSGetShader(&ogs, nullptr, nullptr);
+  ID3D11HullShader* ohs = nullptr;
+  c->HSGetShader(&ohs, nullptr, nullptr);
+  ID3D11DomainShader* ods = nullptr;
+  c->DSGetShader(&ods, nullptr, nullptr);
+  ID3D11ShaderResourceView* osrv = nullptr;
+  c->PSGetShaderResources(0, 1, &osrv);
+  ID3D11SamplerState* osm = nullptr;
+  c->PSGetSamplers(0, 1, &osm);
+  ID3D11Buffer *ocbp = nullptr, *ocbv = nullptr;
+  c->PSGetConstantBuffers(0, 1, &ocbp);
+  c->VSGetConstantBuffers(0, 1, &ocbv);
+  ID3D11RasterizerState* ors = nullptr;
+  c->RSGetState(&ors);
+  UINT nvp = D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE;
+  D3D11_VIEWPORT ovp[D3D11_VIEWPORT_AND_SCISSORRECT_OBJECT_COUNT_PER_PIPELINE];
+  c->RSGetViewports(&nvp, ovp);
+  ID3D11RenderTargetView* ortv[D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT] = {};
+  ID3D11DepthStencilView* odsv = nullptr;
+  c->OMGetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, ortv, &odsv);
+  ID3D11BlendState* obl = nullptr;
+  float obf[4];
+  UINT osmask;
+  c->OMGetBlendState(&obl, obf, &osmask);
+  ID3D11DepthStencilState* odss = nullptr;
+  UINT oref;
+  c->OMGetDepthStencilState(&odss, &oref);
+
+  c->IASetPrimitiveTopology(D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST);
+  c->IASetInputLayout(nullptr);
+  c->VSSetShader(s->vs, nullptr, 0);
+  c->PSSetShader(s->ps, nullptr, 0);
+  c->GSSetShader(nullptr, nullptr, 0);
+  c->HSSetShader(nullptr, nullptr, 0);
+  c->DSSetShader(nullptr, nullptr, 0);
+  c->PSSetSamplers(0, 1, &s->sampler);
+  c->VSSetConstantBuffers(0, 1, &s->cb);
+  c->PSSetConstantBuffers(0, 1, &s->cb);
+  c->RSSetState(s->rs);
+  c->OMSetRenderTargets(1, &s->backRtv, nullptr);
+  float bf[4] = {0, 0, 0, 0};
+  c->OMSetBlendState(s->blend, bf, 0xFFFFFFFF);
+  c->OMSetDepthStencilState(s->dss, 0);
+  for (int e = 0; e < 2; e++) {
+    const auto& si = proj->views[e].subImage;
+    auto* sc = obj<Swapchain>((uint64_t)si.swapchain);
+    if (sc->lastReleased < 0) continue;
+    ID3D11ShaderResourceView* srv = srvFor(s, sc, sc->lastReleased);
+    if (!srv) continue;
+    float W = (float)sc->info.width, H = (float)sc->info.height;
+    float cbd[8] = {si.imageRect.offset.x / W, si.imageRect.offset.y / H, si.imageRect.extent.width / W,
+                    si.imageRect.extent.height / H, (float)si.imageArrayIndex, 0, 0, 0};
+    c->UpdateSubresource(s->cb, 0, nullptr, cbd, 0, 0);
+    D3D11_VIEWPORT vp{(float)(e * s->eyeW), 0, (float)s->eyeW, (float)s->eyeH, 0, 1};
+    c->RSSetViewports(1, &vp);
+    c->PSSetShaderResources(0, 1, &srv);
+    c->Draw(3, 0);
+  }
+  ID3D11ShaderResourceView* none = nullptr;
+  c->PSSetShaderResources(0, 1, &none);
+
+  // zurück
+  c->IASetPrimitiveTopology(topo);
+  c->IASetInputLayout(il);
+  c->VSSetShader(ovs, nullptr, 0);
+  c->PSSetShader(ops, nullptr, 0);
+  c->GSSetShader(ogs, nullptr, 0);
+  c->HSSetShader(ohs, nullptr, 0);
+  c->DSSetShader(ods, nullptr, 0);
+  c->PSSetShaderResources(0, 1, &osrv);
+  c->PSSetSamplers(0, 1, &osm);
+  c->PSSetConstantBuffers(0, 1, &ocbp);
+  c->VSSetConstantBuffers(0, 1, &ocbv);
+  c->RSSetState(ors);
+  c->RSSetViewports(nvp, ovp);
+  c->OMSetRenderTargets(D3D11_SIMULTANEOUS_RENDER_TARGET_COUNT, ortv, odsv);
+  c->OMSetBlendState(obl, obf, osmask);
+  c->OMSetDepthStencilState(odss, oref);
+  IUnknown* rel[] = {il, ovs, ops, ogs, ohs, ods, osrv, osm, ocbp, ocbv, ors, odsv, obl, odss};
+  for (auto* r : rel)
+    if (r) r->Release();
+  for (auto* r : ortv)
+    if (r) r->Release();
+  return true;
 }
 
 // ---------------------------------------------------------------- Bildtakt
@@ -923,11 +1115,28 @@ static XrResult XRAPI_CALL xrEndFrame_(XrSession session, const XrFrameEndInfo* 
   const auto& v0 = proj->views[0].subImage;
   auto* sc0 = obj<Swapchain>((uint64_t)v0.swapchain);
   DXGI_FORMAT wf = windowFormatFor((DXGI_FORMAT)sc0->info.format);
-  int ew = v0.imageRect.extent.width, eh = v0.imageRect.extent.height;
+  // Fenster fest auf der empfohlenen Augengröße; abweichende Bilder werden skaliert.
+  int ew = g_eyeW, eh = g_eyeH;
+  if (s->srgbWindowFailed && wf == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB) wf = DXGI_FORMAT_R8G8B8A8_UNORM;
+  if (s->srgbWindowFailed && wf == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB) wf = DXGI_FORMAT_B8G8R8A8_UNORM;
   if (!s->swap || ew != s->eyeW || eh != s->eyeH || wf != s->backFormat) {
-    if (!makeWindow(s, ew, eh, wf)) return XR_SUCCESS;
+    if (!makeWindow(s, ew, eh, wf)) {
+      bool srgb = wf == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB || wf == DXGI_FORMAT_B8G8R8A8_UNORM_SRGB;
+      if (!srgb) return XR_SUCCESS;
+      s->srgbWindowFailed = true;  // dann ohne sRGB, das Bild wird etwas dunkler
+      wf = wf == DXGI_FORMAT_R8G8B8A8_UNORM_SRGB ? DXGI_FORMAT_R8G8B8A8_UNORM : DXGI_FORMAT_B8G8R8A8_UNORM;
+      if (!makeWindow(s, ew, eh, wf)) return XR_SUCCESS;
+    }
   }
+  bool sameSize = true;
   for (int e = 0; e < 2; e++) {
+    const auto& r = proj->views[e].subImage.imageRect.extent;
+    if (r.width != s->eyeW || r.height != s->eyeH) sameSize = false;
+  }
+  bool sameFormat = s->backFormat == wf && !s->srgbWindowFailed;
+  if (!(sameSize && sameFormat && sc0->info.sampleCount <= 1) && blitEyes(s, proj)) {
+    // skaliert gezeichnet
+  } else for (int e = 0; e < 2; e++) {
     const auto& si = proj->views[e].subImage;
     auto* sc = obj<Swapchain>((uint64_t)si.swapchain);
     if (sc->lastReleased < 0) continue;
@@ -936,10 +1145,7 @@ static XrResult XRAPI_CALL xrEndFrame_(XrSession session, const XrFrameEndInfo* 
                   (UINT)(si.imageRect.offset.x + std::min(si.imageRect.extent.width, s->eyeW)),
                   (UINT)(si.imageRect.offset.y + std::min(si.imageRect.extent.height, s->eyeH)), 1};
     UINT sub = D3D11CalcSubresource(0, si.imageArrayIndex, std::max<uint32_t>(1, sc->info.mipCount));
-    if (sc->info.sampleCount > 1) {
-      // Mehrfachabtastung: erst auflösen. Selten; dann ein Hilfsbild.
-      continue;
-    }
+    if (sc->info.sampleCount > 1) continue;
     s->context->CopySubresourceRegion(s->back, 0, e * s->eyeW, 0, 0, tex, sub, &box);
   }
   PoseSnap ps = poseFor(s, ei->displayTime);

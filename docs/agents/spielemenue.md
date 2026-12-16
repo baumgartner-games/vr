@@ -86,6 +86,7 @@ einer Zeile im Protokoll draußen.
 | Feld | Bedeutung |
 | --- | --- |
 | `id`, `titel`, `hinweis` | Kennung, Zeile im Menü, kleine Zeile darunter (Knöpfe) |
+| `datei` | nur im Menü, wenn diese Datei existiert (`~` erlaubt), für Spiele außerhalb von Steam am Mac (Windows-Spiele in CrossOver, [openxr-wine](openxr-wine.md)) |
 | `steam`, `zusatz` | Steam-App-ID; weitere IDs, die installiert sein müssen |
 | `argumente` | Startargumente für `steam_osx -applaunch <steam> …` |
 | `skript` | statt Steam: Skript relativ zur Wurzel des Repositorys, mit Argumenten (Garry's Mod: `native/gmod-vr/spiel-starten.sh de_dust2`) |

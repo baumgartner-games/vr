@@ -42,12 +42,43 @@ OpenXR-Spiele brauchen OpenComposite nicht und laden die Laufzeit direkt.
   Struktur zurückgeben (`GetEyeToHeadTransform` …): mingw-GCC ruft sie anders auf als MSVC.
 - Host von Hand: `bgvr-host --source=gmod --window="BGVR XR" --hevc --mbps=45 --max-qp=24 --no-aq`.
 
+## Spiele im Menü der Quest
+
+- Profil in `native/mac-host/spiele.json` mit `quelle: gmod`, `fenster: "BGVR XR"`,
+  `skript: native/openxr-wine/vr-spiel-starten.sh <spiel>` und `datei` (Pfad zur .exe in der
+  Bottle: nur im Menü, wenn installiert). **Kein `bildschirm`**, siehe unten.
+- `vr-spiel-starten.sh` bringt Laufzeit und OpenComposite auf Stand, startet Steam der Bottle
+  (`-silent`) und das Spiel und **wartet, solange es läuft**. Das Menü beendet das Skript mit SIGTERM,
+  das Skript dann das Spiel. Grund: `proc_pidpath` zeigt bei Wine-Programmen eine Datei aus
+  `winetemp` (z. B. `UnityCrashHandler64.exe`), `prozess` im Profil taugt nicht.
+  `pgrep -f` braucht `win64\\TheLab[.]exe` (Backslash im regulären Ausdruck verdoppeln).
+- Wine-Ausgabe des Spiels: `~/Library/Logs/bgvr-vr-spiel.log`.
+- Neues Spiel: Fall in `vr-spiel-starten.sh` (Windows-Pfad, Suchmuster, `openvr_api.dll`-Orte)
+  und Profil.
+
+### The Lab (16.12.2026)
+
+- Unity 2019.4, D3D11, OpenVR → läuft über OpenComposite ohne Änderung am Spiel.
+  `openvr_api.dll` ersetzt in `TheLab/win64/TheLab_Data/Plugins/x86_64/` (dazu vorsorglich in
+  `SecretShop/…/Plugins/` und `RobotRepair/bin/win64/`, Originale als `.orig`; die beiden sind
+  ungetestet, Robot Repair ist Source 2).
+- **Adaptive Auflösung:** The Lab rendert je nach Last 1617×1747 bis 4278×2311 je Auge. Die Laufzeit
+  hält das Fenster fest auf der empfohlenen Augengröße (`BGVR_XR_AUGE`) und **skaliert** mit einem
+  kleinen Shader (`blitEyes`, sichert und stellt den D3D-Zustand des Spiels wieder her). sRGB-Bilder
+  gehen in ein sRGB-Fenster, so bleiben Farben und Helligkeit wie vom Spiel.
+- **Virtueller Bildschirm macht Unity kaputt:** Mit `bildschirm` im Profil (CGVirtualDisplay als
+  Hauptbildschirm) blieb The Lab fast immer bei „GfxDevice: creating device client“ hängen. Ohne
+  ihn startet es zuverlässig, und das Wine-Fenster wird ohnehin nicht auf den Bildschirm
+  beschnitten (3058×1652 auf einem 1920×1080-Hauptbildschirm, Aufnahme voll). Das Skript startet
+  trotzdem bis zu dreimal neu, wenn nach 90 s kein Bild kommt.
+
 ## Gemessen (15.12.2026, echte Quest, Ende zu Ende)
 
 | Programm | neu/s | verworfen | Mbit/s | Pose → Anzeige |
 | --- | --- | --- | --- | --- |
 | hello_xr (Würfel) | 62–63 | 0 | 1,8 | 76 ms |
 | openvr_test über OpenComposite | 60–67 | 0 | 7 | ≈ 76 ms |
+| The Lab (Eingangshalle), aus dem Menü | 68–75 | 0 | 5–7 | 75 ms |
 
 Programme selbst 90 Bilder/s (wined3d, M5 Pro). „Rendern“ im Host ≈ 22 ms ist Spiel + Fenster +
 Bildschirmaufnahme.
@@ -56,5 +87,5 @@ Bildschirmaufnahme.
 
 - Nur D3D11 (kein Vulkan, D3D12, OpenGL), eine Projektionsebene, keine Mehrfachabtastung beim
   Kopieren, Haptik ohne Wirkung, Griff-Pose = Zeige-Pose.
-- Noch kein Spielprofil im Menü und kein echtes Spiel getestet (The Lab war nicht auf dem Konto,
-  Steam in der Bottle läuft ohne Fenster, der Installationsdialog kam nicht).
+- Installieren in der Bottle ohne Fenster: `appmanifest_<id>.acf` mit `StateFlags 1026` anlegen
+  und Steam der Bottle starten, das Spiel muss auf dem Konto sein.

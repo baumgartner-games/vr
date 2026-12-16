@@ -17,6 +17,9 @@ struct GameProfile: Codable {
   var titel: String
   /// Kurzer Hinweis unter dem Titel im Menü (Knöpfe).
   var hinweis: String?
+  /// Nur im Menü, wenn diese Datei da ist (`~` erlaubt): Spiele außerhalb von Steam am Mac,
+  /// z. B. Windows-Spiele in der CrossOver-Bottle.
+  var datei: String?
   /// Steam-App-ID; nil = kein Spiel (z. B. der ganze Bildschirm).
   var steam: Int?
   /// Weitere Steam-Apps, die installiert sein müssen (Karten aus HL2/CS:S).
@@ -203,6 +206,9 @@ final class Profiles {
   /// Was auf diesem Mac geht (Steam-Spiel samt Zusätzen installiert, oder gar kein Spiel).
   func available() -> [GameProfile] {
     file.spiele.filter { p in
+      if let f = p.datei, !FileManager.default.fileExists(atPath: (f as NSString).expandingTildeInPath) {
+        return false
+      }
       guard let id = p.steam else { return true }
       guard Steam.installed(id) && (p.zusatz ?? []).allSatisfy(Steam.installed) else { return false }
       if !Steam.runs64(id) {
