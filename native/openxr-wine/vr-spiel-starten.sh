@@ -6,6 +6,7 @@
 # winetemp), darum hält dieses Skript das Spiel selbst.
 #
 #   native/openxr-wine/vr-spiel-starten.sh thelab
+#   native/openxr-wine/vr-spiel-starten.sh thelab --zeigen   # Pfade und Suchmuster, ohne Start
 set -uo pipefail
 cd "$(dirname "$0")"
 
@@ -13,14 +14,33 @@ WINE=/Applications/CrossOver.app/Contents/SharedSupport/CrossOver/bin/wine
 BOTTLE="$HOME/Library/Application Support/CrossOver/Bottles/Steam/drive_c"
 STEAMAPPS="$BOTTLE/Program Files (x86)/Steam/steamapps/common"
 
+ARGS=()
+# Spiel → Ordner unter steamapps/common und Programm darin (64 Bit). Neues Spiel: eine Zeile hier
+# und ein Profil in native/mac-host/spiele.json (mit `datei` auf die .exe).
 case "${1:-thelab}" in
-  thelab)
-    EXE_WIN='C:\Program Files (x86)\Steam\steamapps\common\The Lab\TheLab\win64\TheLab.exe'
-    MUSTER='win64\\TheLab[.]exe'
-    OVR=("$STEAMAPPS/The Lab/TheLab/win64/TheLab_Data/Plugins/x86_64/openvr_api.dll")
-    ;;
+  thelab) ORDNER='The Lab'; EXE='TheLab/win64/TheLab.exe' ;;
+  aperture-hand-lab) ORDNER='Aperture Hand Lab'; EXE='Knux.exe' ;;
+  blocks) ORDNER='Blocks'; EXE='Blocks.exe' ;;
+  # Laufen noch nicht (docs/agents/openxr-wine.md): Portal Stories VR beendet sich nach dem
+  # Sitzungsstart, Earth VR rendert mit OpenGL, Open Brush mit D3D12 (mit -force-d3d11 hängt es).
+  portal-stories-vr) ORDNER='Portal Stories VR'; EXE='Lift/Binaries/Win64/Lift-Win64-Shipping.exe' ;;
+  open-brush) ORDNER='Open Brush'; EXE='OpenBrush.exe' ;;
+  earth-vr) ORDNER='Google Earth VR'; EXE='Earth.exe' ;;
   *) echo "unbekanntes Spiel: $1"; exit 2 ;;
 esac
+EXE_WIN="C:\\Program Files (x86)\\Steam\\steamapps\\common\\$ORDNER\\${EXE//\//\\}"
+NAME="${EXE##*/}"
+MUSTER="\\\\${NAME%.exe}[.]exe"  # pgrep -f: „\TheLab[.]exe“ in der Wine-Kommandozeile
+# openvr_api.dll im Spiel (nur 64 Bit) → OpenComposite. OpenXR-Spiele haben keine, die laden die
+# Laufzeit direkt.
+OVR=()
+while IFS= read -r -d '' f; do
+  file "$f" | grep -q "x86-64" && OVR+=("$f")
+done < <(find "$STEAMAPPS/$ORDNER" -iname openvr_api.dll -print0 2>/dev/null)
+if [[ "${2:-}" == "--zeigen" ]]; then
+  printf '%s\n' "$EXE_WIN" "$MUSTER" ${OVR[@]+"${OVR[@]}"}
+  exit 0
+fi
 
 # Die gepatchte CrossOver-Kommandozeile braucht /tmp/hook.dylib (legt sonst erst die App an).
 [[ -f /tmp/hook.dylib ]] || cp /Applications/CrossOver.app/Contents/MacOS/hook.dylib /tmp/
@@ -30,7 +50,7 @@ if [[ -f build/bgvr_xr.dll ]] && ! cmp -s build/bgvr_xr.dll "$BOTTLE/bgvr/bgvr_x
   mkdir -p "$BOTTLE/bgvr" && cp build/bgvr_xr.dll build/bgvr_xr.json "$BOTTLE/bgvr/"
 fi
 if [[ -f build/openvr_api.dll ]]; then
-  for f in "${OVR[@]}"; do
+  for f in ${OVR[@]+"${OVR[@]}"}; do
     cmp -s build/openvr_api.dll "$f" && continue
     [[ -f "$f.orig" ]] || cp "$f" "$f.orig"
     cp build/openvr_api.dll "$f"
@@ -63,7 +83,7 @@ else
   for versuch in 1 2 3; do
     echo "[vr-spiel] starte $1 (Versuch $versuch), Wine-Protokoll: $SPIELLOG"
     rm -f "$XRLOG"
-    "$WINE" --bottle Steam --cx-app "$EXE_WIN" >"$SPIELLOG" 2>&1 &
+    "$WINE" --bottle Steam --cx-app "$EXE_WIN" ${ARGS[@]+"${ARGS[@]}"} >"$SPIELLOG" 2>&1 &
     for _ in $(seq 1 90); do
       grep -q "^Swapchain" "$XRLOG" 2>/dev/null && break
       sleep 1 & wait $!

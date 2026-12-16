@@ -72,6 +72,26 @@ OpenXR-Spiele brauchen OpenComposite nicht und laden die Laufzeit direkt.
   beschnitten (3058×1652 auf einem 1920×1080-Hauptbildschirm, Aufnahme voll). Das Skript startet
   trotzdem bis zu dreimal neu, wenn nach 90 s kein Bild kommt.
 
+### Weitere Gratis-Spiele (16.12.2026)
+
+Lizenzen ohne Fenster: Steam der Bottle mit `.cef-enable-remote-debugging` im Steam-Ordner
+starten, dann per CDP (Port 8080) einen Store-Tab öffnen (`/json/new?https://store.steampowered.com/…`,
+dort angemeldet) und `CrossDomainPost('https://store.steampowered.com/freelicense/addfreelicense/'+sub,
+{ajax:true, sessionid:g_sessionID})`. Die Paketnummer steht auf der Store-Seite in
+`AddFreeLicense(<sub>, …)` (nicht die aus der appdetails-API). Danach Manifest mit `StateFlags 1026`
+und Steam der Bottle neu starten.
+
+| Spiel | Technik | Ergebnis |
+| --- | --- | --- |
+| Aperture Hand Lab | Unity, OpenVR (SteamVR Input, für Index gebaut) | läuft, 80 Bilder/s an der Quest, im Menü |
+| Blocks | Unity, OpenVR | läuft, aber das Spiel selbst nur ≈ 33 Bilder/s unter wined3d, im Menü |
+| Portal Stories: VR | Unreal 4 (2015), OpenVR 0.9.12 | beendet sich ohne Meldung kurz nach dem Sitzungsstart |
+| Google Earth VR | eigene Engine, **OpenGL** | beendet sich sofort (Laufzeit kann nur D3D11) |
+| Open Brush | Unity, **OpenXR direkt**, D3D12 | schwarz (rendert mit D3D12/vkd3d); mit `-force-d3d11` hängt Unity beim Start |
+
+Nächste Schritte, falls gewünscht: `XR_KHR_opengl_enable` (Earth VR) und `XR_KHR_D3D12_enable`
+(Open Brush, Alyx-ähnliche neuere Spiele) in der Laufzeit.
+
 ## Gemessen (15.12.2026, echte Quest, Ende zu Ende)
 
 | Programm | neu/s | verworfen | Mbit/s | Pose → Anzeige |
@@ -79,6 +99,8 @@ OpenXR-Spiele brauchen OpenComposite nicht und laden die Laufzeit direkt.
 | hello_xr (Würfel) | 62–63 | 0 | 1,8 | 76 ms |
 | openvr_test über OpenComposite | 60–67 | 0 | 7 | ≈ 76 ms |
 | The Lab (Eingangshalle), aus dem Menü | 68–75 | 0 | 5–7 | 75 ms |
+| Aperture Hand Lab (Aufzug), aus dem Menü | 80 | 0 | 7 | ≈ 75 ms |
+| Blocks, aus dem Menü | 33 (Spiel selbst) | 0 | 1,3 | ≈ 90 ms |
 
 Programme selbst 90 Bilder/s (wined3d, M5 Pro). „Rendern“ im Host ≈ 22 ms ist Spiel + Fenster +
 Bildschirmaufnahme.

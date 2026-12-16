@@ -87,6 +87,32 @@
       "fps": 90
     },
     {
+      "id": "aperture-hand-lab",
+      "titel": "Aperture Hand Lab (Windows, CrossOver)",
+      "hinweis": "Für Index-Controller gebaut, Hände über Griff und Abzug",
+      "datei": "~/Library/Application Support/CrossOver/Bottles/Steam/drive_c/Program Files (x86)/Steam/steamapps/common/Aperture Hand Lab/Knux.exe",
+      "skript": [
+        "native/openxr-wine/vr-spiel-starten.sh",
+        "aperture-hand-lab"
+      ],
+      "quelle": "gmod",
+      "fenster": "BGVR XR",
+      "fps": 90
+    },
+    {
+      "id": "blocks",
+      "titel": "Blocks (Windows, CrossOver)",
+      "hinweis": "3D-Modelle bauen, Abzug formt",
+      "datei": "~/Library/Application Support/CrossOver/Bottles/Steam/drive_c/Program Files (x86)/Steam/steamapps/common/Blocks/Blocks.exe",
+      "skript": [
+        "native/openxr-wine/vr-spiel-starten.sh",
+        "blocks"
+      ],
+      "quelle": "gmod",
+      "fenster": "BGVR XR",
+      "fps": 90
+    },
+    {
       "id": "pruefraum",
       "titel": "Prüfraum (Verbindungstest)",
       "hinweis": "Schachbrett und Kugeln, vom Mac gerendert",
