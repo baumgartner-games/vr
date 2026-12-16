@@ -194,6 +194,19 @@ export const WORLDS: WorldDefinition[] = [
     load: async () => new (await import('./shooter/OrbitwerkWorld')).OrbitwerkWorld(),
   },
   {
+    id: 'bunker',
+    title: 'Bunker Kobalt',
+    tagline: 'Einsatz in einer geheimen Anlage, mit Wachen und Schwierigkeit',
+    description:
+      'Eine geheime Forschungsanlage tief im Berg, wie in den Shootern der Neunziger: lange graue Flure, Labor, Büro, Wachstube, Lager, eine hohe Tankhalle mit Galerie und Leitstand darüber und ein Lüftungskanal als Schleichweg. Hol die Daten vom Hauptrechner im Serverraum und bring sie zurück zum Lastenaufzug. Die Wachen gehen Streife, schlagen Alarm, verfolgen dich und suchen Deckung. Schwierigkeit leicht, normal, schwer oder Elite: mehr Wachen, die besser zielen, schneller reagieren und mehr aushalten.',
+    accent: 0xc9d36a,
+    preview: 'worlds/bunker.webp',
+    // Die ganze Anlage von oben.
+    topDownSpan: 46,
+    roles: ['vr', 'desktop', 'handheld'],
+    load: async () => new (await import('./shooter/BunkerWorld')).BunkerWorld(),
+  },
+  {
     id: 'haunting',
     title: 'Haunting / Orbital',
     tagline: 'Eine Quest, zwei in der Einsatzzentrale',

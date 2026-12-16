@@ -4,7 +4,6 @@ import type { Npc } from '../npc/Npc';
 import { turnToward, wrapAngle, yawTo } from '../npc/npcBrain';
 import { STOREY, type TilePoint, type Team } from './orbitwerkMap';
 import {
-  BOT_DAMAGE,
   SHOT_HEARD,
   SIGHT_CONE,
   SIGHT_NEAR,
@@ -51,6 +50,11 @@ export interface BotHost {
   spotted(by: Bot, at: THREE.Vector3): void;
   /** Wo das Ohr des Spielers ist — für die Lautstärke der Schüsse. */
   ear(target: THREE.Vector3): THREE.Vector3 | null;
+  /**
+   * **Eine Deckung** in der Nähe von `bot`, hinter der ihn `threat` nicht
+   * sieht — oder `null`. Ohne diese Frage geht niemand in Deckung (Orbitwerk).
+   */
+  cover?(bot: Bot, threat: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 | null;
 }
 
 /** Ein Ziel: ein anderer Bot oder der Spieler. */
@@ -78,6 +82,16 @@ export interface Bot {
   think: number;
   /** Was er zuletzt als Auftrag an den NPC gegeben hat — nur bei Änderung neu. */
   sent: THREE.Vector3 | null;
+  /** **Seine Streife**: Punkte, die er ohne Auftrag der Reihe nach abläuft. */
+  patrol: THREE.Vector3[] | null;
+  patrolIndex: number;
+  /** Sekunden, die er am Streifenpunkt noch steht und sich umsieht. */
+  patrolWait: number;
+  /** Sekunden, die er noch in Deckung bleibt, und wo die ist. */
+  hide: number;
+  hideAt: THREE.Vector3 | null;
+  /** Sekunden, bis er wieder in Deckung gehen darf — sonst hockte er nur. */
+  coverAgain: number;
 }
 
 const EYE = 1.45;
@@ -99,6 +113,8 @@ export class ShooterBots {
   private readonly tracerAt: Float32Array;
   private readonly tracerLife = new Float32Array(TRACERS);
   private nextTracer = 0;
+  /** Die Länge des laufenden Bilds — für das Warten an den Streifenpunkten. */
+  private lastDt = 0;
 
   constructor(
     private readonly host: BotHost,
@@ -136,9 +152,43 @@ export class ShooterBots {
       cooldown: 0,
       think: Math.random() * 0.2,
       sent: null,
+      patrol: null,
+      patrolIndex: 0,
+      patrolWait: 0,
+      hide: 0,
+      hideAt: null,
+      coverAgain: 0,
     };
     this.list.push(bot);
     return bot;
+  }
+
+  /** **Eine Streife** geben: Punkte auf ihrer Etage, der Reihe nach und im Kreis. */
+  setPatrol(bot: Bot, points: readonly TilePoint[]): void {
+    bot.patrol = points.map(
+      (p) => new THREE.Vector3(p.x + 0.5, (p.level ?? 0) * STOREY, p.z + 0.5),
+    );
+    bot.patrolIndex = points.length > 1 ? 1 : 0;
+    bot.patrolWait = Math.random() * 2;
+  }
+
+  /**
+   * **Unter Beschuss**: Er weiß jetzt, woher es kam, dreht sich hin — und
+   * geht, wenn die Welt eine Deckung kennt, mit der Wahrscheinlichkeit der
+   * Schwierigkeit dorthin, bleibt kurz und kommt dann wieder heraus.
+   */
+  underFire(bot: Bot, from: THREE.Vector3): void {
+    if (!bot.npc.alive) return;
+    bot.lastSeen = (bot.lastSeen ?? new THREE.Vector3()).copy(from).setY(bot.npc.feet(_a).y);
+    bot.lastSeenAge = 0;
+    if (!bot.target) bot.npc.face(yawTo(_a, from));
+    if (!this.host.cover || bot.hide > 0 || bot.coverAgain > 0) return;
+    if (Math.random() > SKILLS[this.skill].cover) return;
+    const spot = this.host.cover(bot, from, new THREE.Vector3());
+    if (!spot) return;
+    bot.hideAt = spot;
+    bot.hide = 1.6 + Math.random() * 1.4;
+    bot.coverAgain = bot.hide + 3;
   }
 
   clear(): void {
@@ -154,10 +204,12 @@ export class ShooterBots {
 
   /** Ein Bild: umsehen, drehen, schießen, laufen. `frozen`: niemand rührt sich. */
   update(dt: number, frozen: boolean): void {
+    this.lastDt = dt;
     this.fadeTracers(dt);
     for (const bot of this.list) {
       if (!bot.npc.alive) continue;
       bot.cooldown = Math.max(0, bot.cooldown - dt);
+      bot.coverAgain = Math.max(0, bot.coverAgain - dt);
       bot.lastSeenAge += dt;
       if (frozen) {
         this.send(bot, null);
@@ -167,6 +219,13 @@ export class ShooterBots {
       if (bot.think <= 0) {
         bot.think = 0.2;
         this.look(bot);
+      }
+      if (bot.hide > 0 && bot.hideAt) {
+        // In Deckung: hinlaufen, nicht schießen, nach der Zeit wieder heraus.
+        bot.hide -= dt;
+        this.send(bot, bot.hideAt, 0.4);
+        if (bot.hide <= 0) bot.hideAt = null;
+        continue;
       }
       if (bot.target && this.targetAt(bot.target, _b)) this.engage(bot, dt, _b);
       else this.walk(bot);
@@ -269,16 +328,17 @@ export class ShooterBots {
     }
     if (!hit) return;
     if (target.kind === 'player') {
-      this.host.hurtPlayer(BOT_DAMAGE, from);
+      this.host.hurtPlayer(SKILLS[this.skill].damage, from);
       return;
     }
     // Ein Kopftreffer unter zehn — sonst der Rumpf.
-    const damage = Math.random() < 0.1 ? BOT_DAMAGE * 3 : BOT_DAMAGE;
+    const base = SKILLS[this.skill].damage;
+    const damage = Math.random() < 0.1 ? base * 3 : base;
     if (target.bot.npc.damage(damage)) {
       target.bot.target = null;
       bot.target = null;
       this.host.fallen(target.bot, bot);
-    }
+    } else this.underFire(target.bot, from);
   }
 
   /** Der Knall: lauter, je näher am Ohr des Spielers. */
@@ -301,7 +361,29 @@ export class ShooterBots {
       }
       bot.lastSeen = null;
     }
+    if (bot.goal === null && bot.patrol && bot.patrol.length > 0) {
+      this.patrol(bot);
+      return;
+    }
     this.send(bot, bot.goal, bot.reach);
+  }
+
+  /** Die Streife: zum nächsten Punkt, dort kurz stehen und umsehen, weiter. */
+  private patrol(bot: Bot): void {
+    const route = bot.patrol!;
+    const next = route[bot.patrolIndex % route.length]!;
+    const at = bot.npc.feet(_a);
+    if (Math.hypot(at.x - next.x, at.z - next.z) > 0.9) {
+      this.send(bot, next, 0.6);
+      return;
+    }
+    if (bot.patrolWait <= 0) bot.patrolWait = 1.5 + Math.random() * 2;
+    this.send(bot, null);
+    bot.patrolWait -= this.lastDt;
+    // Umsehen: langsam hin und her drehen.
+    bot.npc.face(bot.npc.heading + Math.sin(bot.patrolWait * 1.7) * this.lastDt * 0.9);
+    if (bot.patrolWait > 0) return;
+    bot.patrolIndex = (bot.patrolIndex + 1) % route.length;
   }
 
   /** Dem NPC einen Auftrag geben — nur, wenn er sich ändert. */
