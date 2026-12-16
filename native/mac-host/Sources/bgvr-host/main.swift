@@ -268,6 +268,7 @@ final class HostLoop {
     active = next
     activeSince = monoNs()
     lastSentNs = 0
+    contentSeen = false
     if let next {
       runner.start(next, previous: previous) { _ in }
       if !keepSource { startSource(for: next) }
@@ -306,10 +307,17 @@ final class HostLoop {
     encoder.reset()
   }
 
+  /// Das neue Spiel hat schon etwas anderes als Schwarz gezeigt. Erst dann meldet der Host
+  /// „läuft“, und die Quest verlässt die Warte-Lounge (ein VR-Fenster ist beim Laden lange schwarz).
+  var contentSeen = false
+
   /// Was gerade läuft, in Worten für die Quest.
   func activeStatus() -> String {
     guard let active else { return "" }
     let now = monoNs()
+    if lastSentNs > 0 && now - lastSentNs < 2_000_000_000 && !contentSeen {
+      return "lädt … \(Int((now - activeSince) / 1_000_000_000)) s"
+    }
     if lastSentNs > 0 && now - lastSentNs < 2_000_000_000 {
       if input != nil && !InputMapper.trusted { return "läuft, Eingaben fehlen (Bedienungshilfen am Mac)" }
       return "läuft"
@@ -392,6 +400,7 @@ final class HostLoop {
 
   func onFrame(_ frame: SourceFrame) {
     guard let source else { return }
+    if !contentSeen { contentSeen = frame.pixels.map(hasContent) ?? true }
     if !source.poseDriven, frame.pixels != nil { lastWindowFrame = frame }
     guard client != nil else { return }
     rendered += 1
@@ -508,3 +517,22 @@ do {
   exit(1)
 }
 try loop.run()
+
+/// Zeigt das Bild mehr als Schwarz? Stichproben auf einem Gitter, ohne den Posenstreifen oben.
+func hasContent(_ pb: CVPixelBuffer) -> Bool {
+  guard CVPixelBufferGetPixelFormatType(pb) == kCVPixelFormatType_32BGRA else { return true }
+  CVPixelBufferLockBaseAddress(pb, .readOnly)
+  defer { CVPixelBufferUnlockBaseAddress(pb, .readOnly) }
+  guard let base = CVPixelBufferGetBaseAddress(pb) else { return true }
+  let w = CVPixelBufferGetWidth(pb), h = CVPixelBufferGetHeight(pb), row = CVPixelBufferGetBytesPerRow(pb)
+  var lit = 0
+  for gy in 1..<16 {
+    let y = h / 8 + (h * 7 / 8 - 1) * gy / 16
+    let line = base.advanced(by: y * row).assumingMemoryBound(to: UInt8.self)
+    for gx in 1..<16 {
+      let p = line.advanced(by: (w * gx / 16) * 4)
+      if max(p[0], p[1], p[2]) > 24 { lit += 1 }
+    }
+  }
+  return lit >= 4
+}

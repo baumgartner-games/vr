@@ -105,6 +105,26 @@ Taste, `puls` ja/nein) und `knoepfe` (`rechts.a`, `rechts.b`, `links.x`,
 Tastennamen in `InputMapper.swift` (`KeyNames`: Buchstaben, Ziffern, `hoch`,
 `runter`, `links`, `rechts`, `enter`, `esc`, `space`, `shift`, `f1`…).
 
+## Warte-Lounge (16.12.2026)
+
+Gewünscht: _„Wenn ich die App Wechsel soll direkt in eine warte Lounge kommen bis das Spiel soweit
+bereit ist"_ und genauer _„ein Raum mit Boden, und einem kleinen Bild das zeigt das ein Spiel
+geöffnet wird, und man dann in die Welt einsteigen kann wenn man darauf klickt."_
+
+- Ein Spiel wählen bringt sofort in die Lounge (`updateLounge` in `quest-client/src/main.cpp`):
+  ein prozedural gezeichneter Raum (9 × 9 m, Holzdielen, Wände mit Sockel- und Zierleiste,
+  Lichtfeld an der Decke; Shader `lfs` in `initGl`), mittig um die Stelle, an der man stand.
+- Vor einem steht eine Tafel: Spielname und „Wird geöffnet … 12 s“. Sobald Bilder kommen, zeigt
+  sie darüber eine Vorschau (bei VR-Spielen das linke Auge).
+- **Bereit** heißt: der Mac meldet „läuft“ und ein Bild ist da. Der Mac meldet „läuft“ erst, wenn
+  das neue Spiel etwas anderes als Schwarz gezeigt hat (`hasContent`, `contentSeen` in
+  `mac-host/…/main.swift`), sonst „lädt … N s“. Dann steht auf der Tafel „Bereit · Klicken zum
+  Einsteigen“.
+- **Einsteigen**: auf die Tafel zeigen + Abzug, oder A/X. Erst dann kommt das Spiel (`readyId`).
+  Der Abzug geht erst ans Spiel, wenn er losgelassen wurde (`blockUntilRelease`). Solange man in
+  der Lounge steht, bekommt das Spiel keine Knöpfe.
+- Abbrechen: Menü-Knopf links lang. Beide Sticks öffnen die Spieleliste, auch während des Wartens.
+
 ## Eingaben ohne Mod
 
 Ein **virtuelles Gamepad** wäre für Rennspiele das Richtige, geht unter macOS

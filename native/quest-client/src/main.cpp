@@ -190,8 +190,30 @@ struct App {
   bool pointerVisible = false;
   XrPosef pointerPose{};
   float videoAspect = 16.f / 9;
+  float videoAspectEye = 16.f / 9;  // Seitenverhältnis eines Auges bzw. des flachen Bildes (Vorschau)
   bool videoFlat = false;
+  // Warte-Lounge: vom Wählen eines Spiels, bis es wirklich Bild liefert.
+  std::string readyId;  // in dieses Spiel ist man eingestiegen (Tafel angeklickt)
+  bool inLounge = false;
+  bool loungeHover = false, loungeTrigger = false, loungePress = false;
+  bool blockUntilRelease = false;  // nach dem Einsteigen: Abzug erst loslassen, bevor das Spiel Knöpfe bekommt
+  Chain loungePreview;              // Vorschau: das Bild des Spiels auf der Tafel
+  float loungeYaw = 0, loungeX = 0, loungeZ = 0;  // Tafel (LOCAL), beim Betreten vor den Blick gestellt
+  float loungeCx = 0, loungeCz = 0;               // Mitte des Leuchtrings (WORLD), unter dem Kopf
+  int64_t loungeSince = 0;
+  Chain loungeEyes[2], loungeBoard;
+  std::string loungeDrawn;
+  bool loungeBoardReady = false;
+  GLuint loungeProg = 0;
+  GLint lRot = -1, lTan = -1, lEye = -1, lTime = -1, lCenter = -1;
 };
+
+// Tafel der Warte-Lounge: kleiner, etwas weiter weg.
+constexpr int kLoungeW = 1024, kLoungeH = 380, kLoungeTop = 120;
+constexpr float kLoungeDist = 1.8f, kLoungeWidthM = 1.1f;
+constexpr float kLoungeBoardY = -0.05f - 0.32f;  // Mitte der Texttafel (LOCAL), darüber die Vorschau
+constexpr float kPreviewWidthM = 1.1f;
+constexpr int kLoungeEye = 1280;
 
 // Die Tafel des Menüs: im LOCAL-Raum (Kopf beim Start bzw. nach dem Neu-Ausrichten), 1,4 m vor einem.
 constexpr int kMenuW = 1024, kMenuH = 1100, kMenuTop = 110;
@@ -257,6 +279,89 @@ static void initGl() {
       vec3 lin = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
       color = vec4(lin, 1.0);
     })";
+  // Warte-Lounge: Himmel mit Sternen, Boden mit Raster und einem umlaufenden Leuchtring. Je Pixel
+  // ein Strahl aus Blickrichtung und Sichtfeld des Auges, alles prozedural (keine Texturen).
+  const char* lvs = R"(#version 300 es
+    out vec2 vT;
+    void main() {
+      vec2 p = vec2(float((gl_VertexID & 1) << 2) - 1.0, float((gl_VertexID & 2) << 1) - 1.0);
+      vT = p * 0.5 + 0.5;
+      gl_Position = vec4(p, 0.0, 1.0);
+    })";
+  const char* lfs = R"(#version 300 es
+    precision highp float;
+    uniform mat3 uRot;
+    uniform vec4 uTan;     // links, rechts, unten, oben (tan)
+    uniform vec3 uEye;     // Auge im Raum, Boden bei y = 0
+    uniform vec2 uCenter;  // Mitte des Raums
+    uniform float uTime;
+    in vec2 vT;
+    out vec4 color;
+    float hash(float n) { return fract(sin(n) * 43758.5453); }
+    void main() {
+      vec3 d = normalize(uRot * vec3(mix(uTan.x, uTan.y, vT.x), mix(uTan.z, uTan.w, vT.y), -1.0));
+      // Raum 9 x 9 m, 3,2 m hoch, um die Stelle, an der man beim Betreten stand.
+      vec3 lo = vec3(uCenter.x - 4.5, 0.0, uCenter.y - 4.5), hi = vec3(uCenter.x + 4.5, 3.2, uCenter.y + 4.5);
+      vec3 e = clamp(uEye, lo + 0.05, hi - 0.05);
+      vec3 sd = sign(d) + vec3(equal(d, vec3(0.0)));
+      vec3 inv = 1.0 / (d + sd * 1e-6);
+      vec3 tf = max((lo - e) * inv, (hi - e) * inv);
+      float t = min(min(tf.x, tf.y), tf.z);
+      vec3 p = e + d * t;
+      vec3 n;
+      vec3 base;
+      vec2 uv;
+      float edge;  // Abstand zur nächsten Kante der Fläche (für dunklere Ecken)
+      if (t == tf.y && d.y < 0.0) {
+        // Boden: Holzdielen, 18 cm breit, versetzte Stöße
+        n = vec3(0, 1, 0);
+        vec2 q = p.xz - lo.xz;
+        float row = floor(q.y / 0.18);
+        float len = 1.6 + hash(row * 7.1) * 0.8;
+        float col = floor((q.x + hash(row) * 2.0) / len);
+        float v = hash(row * 13.0 + col * 3.7);
+        base = mix(vec3(0.20, 0.10, 0.045), vec3(0.32, 0.17, 0.08), v);
+        base *= 0.92 + 0.08 * sin(q.x * 40.0 + v * 20.0) * sin(q.x * 7.0);
+        vec2 f = vec2(fract((q.x + hash(row) * 2.0) / len) * len, fract(q.y / 0.18) * 0.18);
+        vec2 w = max(fwidth(q), vec2(1e-4));
+        float seam = min(min(f.x, len - f.x) / w.x, min(f.y, 0.18 - f.y) / w.y);
+        base *= mix(0.45, 1.0, clamp(seam * 0.7, 0.0, 1.0));
+        edge = min(min(p.x - lo.x, hi.x - p.x), min(p.z - lo.z, hi.z - p.z));
+      } else if (t == tf.y) {
+        // Decke mit Lichtfeld in der Mitte
+        n = vec3(0, -1, 0);
+        base = vec3(0.55, 0.55, 0.57);
+        vec2 c = abs(p.xz - uCenter);
+        if (c.x < 1.2 && c.y < 1.2) base = vec3(3.0, 2.85, 2.6);
+        edge = min(min(p.x - lo.x, hi.x - p.x), min(p.z - lo.z, hi.z - p.z));
+      } else {
+        // Wände: ruhiges Blaugrau, dunkle Sockelleiste, helle Zierleiste auf 1 m
+        n = t == tf.x ? vec3(-sd.x, 0, 0) : vec3(0, 0, -sd.z);
+        base = vec3(0.30, 0.33, 0.38);
+        if (p.y < 0.12) base = vec3(0.06, 0.06, 0.07);
+        else if (abs(p.y - 1.0) < 0.025) base = vec3(0.55, 0.56, 0.58);
+        else if (p.y < 1.0) base = vec3(0.22, 0.25, 0.30);
+        float along = t == tf.x ? min(p.z - lo.z, hi.z - p.z) : min(p.x - lo.x, hi.x - p.x);
+        edge = min(min(along, p.y), hi.y - p.y);
+      }
+      // Licht: Deckenfeld + etwas Umgebungslicht, Ecken dunkler
+      vec3 lp = vec3(uCenter.x, 3.15, uCenter.y);
+      vec3 l = lp - p;
+      float dist = length(l);
+      float diff = max(dot(n, l / dist), 0.0) * 6.0 / (1.0 + dist * dist);
+      float ao = mix(0.55, 1.0, smoothstep(0.0, 0.6, edge));
+      vec3 c = n.y < -0.5 && base.r > 1.0 ? base : base * (0.18 + diff) * ao;
+      color = vec4(c, 1.0);
+    })";
+  g.loungeProg = glCreateProgram();
+  glAttachShader(g.loungeProg, compile(GL_VERTEX_SHADER, lvs));
+  glAttachShader(g.loungeProg, compile(GL_FRAGMENT_SHADER, lfs));
+  glLinkProgram(g.loungeProg);
+  g.lRot = glGetUniformLocation(g.loungeProg, "uRot");
+  g.lTan = glGetUniformLocation(g.loungeProg, "uTan");
+  g.lEye = glGetUniformLocation(g.loungeProg, "uEye");
+  g.lTime = glGetUniformLocation(g.loungeProg, "uTime");
+  g.lCenter = glGetUniformLocation(g.loungeProg, "uCenter");
   g.program = glCreateProgram();
   glAttachShader(g.program, compile(GL_VERTEX_SHADER, vs));
   glAttachShader(g.program, compile(GL_FRAGMENT_SHADER, fs));
@@ -661,6 +766,7 @@ static void choose(const std::string& id) {
   g.activeId = id;
   g.activeStatus = id.empty() ? "" : "startet …";
   g.haveImage = false;
+  g.readyId.clear();
   g.net->sendSelect(id);
 }
 
@@ -708,7 +814,10 @@ static void readMenu() {
       bool confirmed = f[1] == g.choiceId;
       if (g.choicePending && !confirmed && now - g.choiceAt < 2500000000LL) continue;  // Mac ist noch nicht so weit
       if (confirmed) g.choicePending = false;
-      if (f[1] != g.activeId) g.haveImage = false;
+      if (f[1] != g.activeId) {
+        g.haveImage = false;
+        g.readyId.clear();
+      }
       g.activeId = f[1];
       g.activeStatus = f[2];
     } else if (f[0] == "leinwand" && f.size() >= 5) {
@@ -812,11 +921,17 @@ static int hitMenu(const XrPosef& aim, XrPosef& at) {
   return row < (int)g.tafel.size() ? row : -1;
 }
 
-/// Wird die Tafel gezeigt? Ohne Mac, im Menü, oder solange das gewählte Spiel noch kein Bild hat.
+/// Wird die Tafel gezeigt? Ohne Mac, im Menü, oder über dem Spiel (beide Sticks).
+/// Solange das gewählte Spiel noch lädt, steht man stattdessen in der Warte-Lounge.
 static bool menuVisible() {
   if (!g.net->connected()) return true;
   if (!g.menuKnown) return false;
-  return g.overlay || g.activeId.empty() || !g.haveImage;
+  return g.overlay || g.activeId.empty();
+}
+
+/// Spiel gewählt, aber noch kein echtes Bild davon: Warte-Lounge.
+static bool loungeWanted() {
+  return g.net->connected() && g.menuKnown && !g.activeId.empty() && g.readyId != g.activeId;
 }
 
 /// Je Bild der Brille: Zeigen, Wählen, Tafel neu zeichnen, wenn sich etwas geändert hat.
@@ -957,6 +1072,166 @@ static void openOverlay(XrTime displayTime) {
   LOG("Menü über dem Spiel (beide Sticks)");
 }
 
+/// Ist das gewählte Spiel bereit zum Einsteigen? Der Mac meldet „läuft“ und ein Bild ist da.
+static bool gameReady() {
+  return !g.activeId.empty() && !g.choicePending && g.haveImage && g.activeStatus.rfind("läuft", 0) == 0;
+}
+
+/// Trifft der Strahl die Tafel (Vorschau + Text, eine Ebene vor dem Blick beim Betreten)?
+static bool hitLounge(const XrPosef& aim, XrPosef& at) {
+  const auto& q = aim.orientation;
+  float dx = -2 * (q.x * q.z + q.w * q.y), dy = -2 * (q.y * q.z - q.w * q.x), dz = -(1 - 2 * (q.x * q.x + q.y * q.y));
+  // In den Raum der Tafel drehen: Gieren zurück, Tafel steht bei z = −kLoungeDist.
+  float c = cosf(g.loungeYaw), s = sinf(g.loungeYaw);
+  float ox = aim.position.x - g.loungeX, oz = aim.position.z - g.loungeZ;
+  float px = c * ox - s * oz, pz = s * ox + c * oz;
+  float rx = c * dx - s * dz, rz = s * dx + c * dz;
+  if (rz >= -1e-4f) return false;
+  float t = (-kLoungeDist - pz) / rz;
+  if (t <= 0) return false;
+  float x = px + rx * t, y = aim.position.y + dy * t;
+  float boardH = kLoungeWidthM * kLoungeH / kLoungeW;
+  float top = kLoungeBoardY + boardH / 2 + (g.haveImage ? 0.03f + kPreviewWidthM / g.videoAspectEye : 0);
+  if (fabsf(x) > kLoungeWidthM / 2 || y < kLoungeBoardY - boardH / 2 || y > top) return false;
+  // Zurück in LOCAL, einen Hauch vor der Tafel.
+  float lz = -kLoungeDist + 0.01f;
+  at.orientation = {0, sinf(g.loungeYaw / 2), 0, cosf(g.loungeYaw / 2)};
+  at.position = {g.loungeX + c * x + s * lz, y, g.loungeZ - s * x + c * lz};
+  return true;
+}
+
+/// Lounge betreten/verlassen, Zeigen und Klicken, Tafel zeichnen (nur wenn sich der Text ändert).
+static void updateLounge(XrTime displayTime) {
+  bool want = loungeWanted();
+  if (want && !g.inLounge) {
+    g.loungeSince = nowNs();
+    XrSpaceLocation hl{XR_TYPE_SPACE_LOCATION};
+    xrLocateSpace(g.view, g.local, displayTime, &hl);
+    if (hl.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT) {
+      const auto& q = hl.pose.orientation;
+      float fx = -2 * (q.x * q.z + q.w * q.y), fz = -(1 - 2 * (q.x * q.x + q.y * q.y));
+      g.loungeYaw = atan2f(-fx, -fz);
+      g.loungeX = hl.pose.position.x;
+      g.loungeZ = hl.pose.position.z;
+    }
+    XrSpaceLocation wl{XR_TYPE_SPACE_LOCATION};
+    xrLocateSpace(g.view, g.world, displayTime, &wl);
+    g.loungeCx = wl.pose.position.x;
+    g.loungeCz = wl.pose.position.z;
+    g.loungeTrigger = g.loungePress = true;  // ein noch gehaltener Abzug vom Wählen zählt nicht
+    LOG("Warte-Lounge: %s", g.activeId.c_str());
+  }
+  if (!want && g.inLounge) LOG("Warte-Lounge verlassen nach %.1f s", (nowNs() - g.loungeSince) / 1e9);
+  g.inLounge = want;
+  g.loungeHover = false;
+  if (!want) return;
+  bool ready = gameReady();
+
+  // Zeigen + Abzug (oder A/X) auf die Tafel: einsteigen, sobald das Spiel bereit ist.
+  if (!g.overlay) {
+    XrActionStateGetInfo gi{XR_TYPE_ACTION_STATE_GET_INFO};
+    bool trig = false, press = false;
+    for (int i = 1; i >= 0; i--) {
+      gi.subactionPath = g.hands[i];
+      gi.action = g.trigger;
+      XrActionStateFloat f{XR_TYPE_ACTION_STATE_FLOAT};
+      xrGetActionStateFloat(g.session, &gi, &f);
+      gi.action = g.lower;
+      XrActionStateBoolean b{XR_TYPE_ACTION_STATE_BOOLEAN};
+      xrGetActionStateBoolean(g.session, &gi, &b);
+      press = press || b.currentState;
+      XrSpaceLocation hl{XR_TYPE_SPACE_LOCATION};
+      xrLocateSpace(g.aimSpace[i], g.local, displayTime, &hl);
+      if (g.loungeHover || !(hl.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT)) continue;
+      XrPosef at;
+      if (hitLounge(hl.pose, at)) {
+        g.loungeHover = true;
+        g.cursorPose = at;
+        trig = f.currentState > 0.6f;
+      }
+    }
+    if (ready && ((g.loungeHover && trig && !g.loungeTrigger) || (press && !g.loungePress))) {
+      LOG("Eingestiegen: %s nach %.1f s", g.activeId.c_str(), (nowNs() - g.loungeSince) / 1e9);
+      g.readyId = g.activeId;
+      g.blockUntilRelease = true;
+      g.inLounge = false;
+    }
+    g.loungeTrigger = trig;
+    g.loungePress = press;
+  }
+  if (!g.inLounge) return;
+
+  std::string title = g.activeId;
+  for (auto& e : g.entries)
+    if (e.id == g.activeId) title = e.title;
+  const std::string& st = g.activeStatus;
+  std::string line, hint;
+  if (ready) {
+    line = "Bereit  ·  Klicken zum Einsteigen";
+    hint = "Auf die Tafel zeigen + Abzug, oder A/X";
+  } else if (g.choicePending || st.rfind("startet", 0) == 0 || st.rfind("lädt", 0) == 0 || st.rfind("läuft", 0) == 0) {
+    line = "Wird geöffnet …";
+    int secs = int((nowNs() - g.loungeSince) / 1000000000LL);
+    hint = std::to_string(secs) + " s";
+  } else {
+    line = st;  // Hinweis vom Mac: Freigabe fehlt, Spiel läuft nicht …
+  }
+  std::vector<MenuRow> rows = {{line, hint, false}};
+  bool lit = ready && g.loungeHover;
+  std::string status = "Menü-Knopf links lang = abbrechen   ·   beide Sticks = anderes Spiel";
+  std::string key = title + "|" + line + "|" + hint + (lit ? "|h" : "");
+  if (key == g.loungeDrawn && g.loungeBoardReady) return;
+  std::vector<uint8_t> px;
+  if (!drawMenu(g.android, title, rows, lit ? 0 : -1, status, kLoungeW, kLoungeH, kLoungeTop, 150, px)) return;
+  g.loungeDrawn = key;
+  makeChain(g.loungeBoard, kLoungeW, kLoungeH);
+  uint32_t idx;
+  XrSwapchainImageAcquireInfo ai{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
+  xrAcquireSwapchainImage(g.loungeBoard.handle, &ai, &idx);
+  XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};
+  wi.timeout = XR_INFINITE_DURATION;
+  xrWaitSwapchainImage(g.loungeBoard.handle, &wi);
+  glBindTexture(GL_TEXTURE_2D, g.loungeBoard.images[idx].image);
+  for (int y = 0; y < kLoungeH; y++)
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, kLoungeH - 1 - y, kLoungeW, 1, GL_RGBA, GL_UNSIGNED_BYTE,
+                    px.data() + size_t(y) * kLoungeW * 4);
+  glBindTexture(GL_TEXTURE_2D, 0);
+  XrSwapchainImageReleaseInfo ri{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
+  xrReleaseSwapchainImage(g.loungeBoard.handle, &ri);
+  g.loungeBoardReady = true;
+}
+
+/// Die Umgebung der Lounge für ein Auge zeichnen.
+static void drawLoungeEye(int e, const XrView& v) {
+  auto& c = g.loungeEyes[e];
+  makeChain(c, kLoungeEye, kLoungeEye);
+  uint32_t idx;
+  XrSwapchainImageAcquireInfo ai{XR_TYPE_SWAPCHAIN_IMAGE_ACQUIRE_INFO};
+  xrAcquireSwapchainImage(c.handle, &ai, &idx);
+  XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO};
+  wi.timeout = XR_INFINITE_DURATION;
+  xrWaitSwapchainImage(c.handle, &wi);
+  glBindFramebuffer(GL_FRAMEBUFFER, c.fbos[idx]);
+  glViewport(0, 0, c.w, c.h);
+  glUseProgram(g.loungeProg);
+  const auto& q = v.pose.orientation;
+  float x = q.x, y = q.y, z = q.z, w = q.w;
+  // Drehmatrix aus dem Quaternion, spaltenweise.
+  float m[9] = {1 - 2 * (y * y + z * z), 2 * (x * y + w * z),     2 * (x * z - w * y),
+                2 * (x * y - w * z),     1 - 2 * (x * x + z * z), 2 * (y * z + w * x),
+                2 * (x * z + w * y),     2 * (y * z - w * x),     1 - 2 * (x * x + y * y)};
+  glUniformMatrix3fv(g.lRot, 1, GL_FALSE, m);
+  glUniform4f(g.lTan, tanf(v.fov.angleLeft), tanf(v.fov.angleRight), tanf(v.fov.angleDown), tanf(v.fov.angleUp));
+  glUniform3f(g.lEye, v.pose.position.x, std::max(0.3f, v.pose.position.y), v.pose.position.z);
+  glUniform2f(g.lCenter, g.loungeCx, g.loungeCz);
+  glUniform1f(g.lTime, float(double(nowNs() - g.loungeSince) / 1e9));
+  glBindVertexArray(g.vao);
+  glDrawArrays(GL_TRIANGLES, 0, 3);
+  glBindFramebuffer(GL_FRAMEBUFFER, 0);
+  XrSwapchainImageReleaseInfo ri{XR_TYPE_SWAPCHAIN_IMAGE_RELEASE_INFO};
+  xrReleaseSwapchainImage(c.handle, &ri);
+}
+
 static void sendPose(XrTime displayTime, const XrView* views) {
   wire::PosePacket p{};
   p.seq = ++g.poseSeq;
@@ -1057,13 +1332,13 @@ static void sendPose(XrTime displayTime, const XrView* views) {
   // Menü-Knopf kurz gedrückt: ein kurzer Puls als Knopf 2 der linken Hand (das Spiel bekommt z. B. Esc).
   p.hands[0].buttons[2] = nowNs() < g.menuTapUntil ? 1.f : 0.f;
   bool both = p.hands[0].buttons[3] > 0.5f && p.hands[1].buttons[3] > 0.5f;
-  if (g.overlayTest && g.menuKnown && !g.activeId.empty() && g.haveImage) {
+  if (g.overlayTest && g.menuKnown && !g.activeId.empty() && g.readyId == g.activeId) {
     g.overlayTest = false;
     g.overlay = true;
     openOverlay(displayTime);
   }
   if (both && !g.toggleHeld) {
-    if (g.menuKnown && !g.activeId.empty() && g.haveImage) {
+    if (g.menuKnown && !g.activeId.empty()) {
       g.overlay = !g.overlay;
       if (g.overlay) openOverlay(displayTime);
     } else if (!g.menuKnown) {
@@ -1073,7 +1348,12 @@ static void sendPose(XrTime displayTime, const XrView* views) {
   g.toggleHeld = both;
   // Solange die Tafel über dem Spiel liegt, bekommt das Spiel keine Knöpfe und Sticks
   // (sonst schießt der Abzug beim Wählen); die Hände bewegen sich weiter.
-  if (g.overlay || (both && g.menuKnown))
+  if (g.blockUntilRelease) {
+    bool held = false;
+    for (auto& h : p.hands) held = held || h.buttons[0] > 0.2f || h.buttons[4] > 0.5f;
+    if (!held) g.blockUntilRelease = false;
+  }
+  if (g.overlay || g.inLounge || g.blockUntilRelease || (both && g.menuKnown))
     for (auto& h : p.hands) {
       for (auto& b : h.buttons) b = 0;
       for (auto& a : h.axes) a = 0;
@@ -1163,6 +1443,7 @@ static void frame() {
   int64_t frameStart = nowNs();
   if (g.net->connected()) sendPose(fs.predictedDisplayTime, views);
   updateMenu(fs.predictedDisplayTime);
+  updateLounge(fs.predictedDisplayTime);
   // Spät zugreifen: Ein Bild, das in den nächsten ms fertig wird, kommt noch in dieses Bild der Brille
   // statt erst ins nächste. Das Zeichnen selbst kostet unter 1 ms GPU.
   if (g.latchMs > 0) {
@@ -1208,7 +1489,70 @@ static void frame() {
   XrCompositionLayerQuad quad{XR_TYPE_COMPOSITION_LAYER_QUAD};
   XrCompositionLayerCylinderKHR cyl{XR_TYPE_COMPOSITION_LAYER_CYLINDER_KHR};
   // Mit Menü: Bilder nur, solange ein Spiel läuft (nach „zurück“ kommen noch alte an).
-  bool showVideo = g.haveImage && (!g.menuKnown || !g.activeId.empty());
+  // Erst wenn das gewählte Spiel bereit ist (readyId) — bis dahin die Warte-Lounge.
+  bool showVideo = g.haveImage && (!g.menuKnown || (!g.activeId.empty() && g.readyId == g.activeId));
+  XrCompositionLayerProjection loungeProj{XR_TYPE_COMPOSITION_LAYER_PROJECTION};
+  XrCompositionLayerProjectionView lpv[2] = {{XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW},
+                                             {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}};
+  XrCompositionLayerQuad loungeQuad{XR_TYPE_COMPOSITION_LAYER_QUAD}, previewQuad{XR_TYPE_COMPOSITION_LAYER_QUAD};
+  XrCompositionLayerQuad loungeCursor{XR_TYPE_COMPOSITION_LAYER_QUAD};
+  if (g.inLounge && fs.shouldRender) {
+    for (int e = 0; e < 2; e++) {
+      drawLoungeEye(e, views[e]);
+      lpv[e].pose = views[e].pose;
+      lpv[e].fov = views[e].fov;
+      lpv[e].subImage.swapchain = g.loungeEyes[e].handle;
+      lpv[e].subImage.imageRect = {{0, 0}, {kLoungeEye, kLoungeEye}};
+    }
+    loungeProj.space = g.world;
+    loungeProj.viewCount = 2;
+    loungeProj.views = lpv;
+    layers.push_back((XrCompositionLayerBaseHeader*)&loungeProj);
+    float boardH = kLoungeWidthM * kLoungeH / kLoungeW;
+    XrQuaternionf facing = {0, sinf(g.loungeYaw / 2), 0, cosf(g.loungeYaw / 2)};
+    auto onBoard = [&](float y) {
+      return XrVector3f{g.loungeX - sinf(g.loungeYaw) * kLoungeDist, y, g.loungeZ - cosf(g.loungeYaw) * kLoungeDist};
+    };
+    if (g.loungeBoardReady && !g.overlay) {
+      loungeQuad.layerFlags = XR_COMPOSITION_LAYER_BLEND_TEXTURE_SOURCE_ALPHA_BIT;
+      loungeQuad.space = g.local;
+      loungeQuad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+      loungeQuad.subImage.swapchain = g.loungeBoard.handle;
+      loungeQuad.subImage.imageRect = {{0, 0}, {kLoungeW, kLoungeH}};
+      loungeQuad.pose.orientation = facing;
+      loungeQuad.pose.position = onBoard(kLoungeBoardY);
+      loungeQuad.size = {kLoungeWidthM, boardH};
+      layers.push_back((XrCompositionLayerBaseHeader*)&loungeQuad);
+    }
+    // Vorschau: das Bild des Spiels (bei VR das linke Auge), sobald eins da ist.
+    if (g.haveImage && !g.overlay) {
+      const auto& h = g.shown.head;
+      bool flat = h.flags & wire::kFlat;
+      int pw = flat ? h.width : h.width / 2, ph = h.height;
+      g.videoAspectEye = float(pw) / std::max(1, ph);
+      int cw = 768, ch = std::max(64, int(768 / g.videoAspectEye)) & ~1;
+      makeChain(g.loungePreview, cw, ch);
+      drawInto(g.loungePreview, 0, flat ? 1.f : 0.5f, h.flags & wire::kFlipY);
+      float prevH = kPreviewWidthM / g.videoAspectEye;
+      previewQuad.space = g.local;
+      previewQuad.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+      previewQuad.subImage.swapchain = g.loungePreview.handle;
+      previewQuad.subImage.imageRect = {{0, 0}, {cw, ch}};
+      previewQuad.pose.orientation = facing;
+      previewQuad.pose.position = onBoard(kLoungeBoardY + boardH / 2 + 0.03f + prevH / 2);
+      previewQuad.size = {kPreviewWidthM, prevH};
+      layers.push_back((XrCompositionLayerBaseHeader*)&previewQuad);
+    }
+    if (g.loungeHover && g.cursorChain.handle && !g.overlay) {
+      loungeCursor.space = g.local;
+      loungeCursor.eyeVisibility = XR_EYE_VISIBILITY_BOTH;
+      loungeCursor.subImage.swapchain = g.cursorChain.handle;
+      loungeCursor.subImage.imageRect = {{0, 0}, {8, 8}};
+      loungeCursor.pose = g.cursorPose;
+      loungeCursor.size = {0.014f, 0.014f};
+      layers.push_back((XrCompositionLayerBaseHeader*)&loungeCursor);
+    }
+  }
   if (showVideo && fs.shouldRender) {
     const auto& h = g.shown.head;
     bool flip = h.flags & wire::kFlipY;
