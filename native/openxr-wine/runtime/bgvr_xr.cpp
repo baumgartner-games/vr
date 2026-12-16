@@ -53,6 +53,8 @@ struct WPosePacket {
   WEye eyes[2];
   WHand hands[2];
 };
+// Neuere Quest-App: dahinter Zeigerpunkte und die Griffpose je Hand.
+struct WPoseTail { float pointer[4]; WPose7 grip[2]; };
 #pragma pack(pop)
 static const uint32_t kMagic = 0x52564742;
 
@@ -137,6 +139,7 @@ struct PoseSnap {
   bool valid = false;
   uint32_t seq = 0;
   P head, eye[2], hand[2];
+  P grip[2];  // Griffpose (grip/pose); ohne sie von der Quest = Zeigepose
   bool handValid[2] = {false, false};
   float buttons[2][7] = {};
   float axes[2][4] = {};
@@ -182,6 +185,9 @@ static void poseThread() {
     for (int h = 0; h < 2; h++) {
       snap.handValid[h] = p->hands[h].valid != 0;
       snap.hand[h] = fromWire(p->hands[h].aim);
+      snap.grip[h] = n >= (int)(sizeof(WPosePacket) + sizeof(WPoseTail))
+                         ? fromWire(((const WPoseTail*)(buf + sizeof(WPosePacket)))->grip[h])
+                         : snap.hand[h];
       memcpy(snap.buttons[h], p->hands[h].buttons, sizeof snap.buttons[h]);
       memcpy(snap.axes[h], p->hands[h].axes, sizeof snap.axes[h]);
     }
@@ -206,6 +212,7 @@ static PoseSnap latestPose() {
       s.eye[e].p = {e ? 0.032f : -0.032f, 1.6f, 0};
       s.fov[e] = {e ? -0.70f : -0.94f, e ? 0.94f : 0.70f, 0.77f, -0.87f};
       s.hand[e].p = {e ? 0.2f : -0.2f, 1.25f, -0.35f};
+      s.grip[e] = s.hand[e];
     }
   }
   return s;
@@ -649,7 +656,12 @@ static bool worldOf(const Space* sp, const PoseSnap& ps, P& out) {
   int h = sp->hand;
   if (h < 0 && sp->action && !sp->action->bound.empty()) h = sp->action->bound[0].first;
   if (h < 0 || (!ps.handValid[h] && ps.valid)) return false;
-  out = compose(ps.hand[h], sp->offset);
+  // Griff oder Zeiger: wie die Aktion für diese Hand gebunden ist (…/input/grip/pose oder …/aim/pose).
+  bool grip = false;
+  if (sp->action)
+    for (auto& [bh, comp] : sp->action->bound)
+      if (bh == h && comp.rfind("grip", 0) == 0) grip = true;
+  out = compose(grip ? ps.grip[h] : ps.hand[h], sp->offset);
   return true;
 }
 
@@ -1226,6 +1238,7 @@ static XrResult XRAPI_CALL xrAttachSessionActionSets_(XrSession session, const X
       std::string comp = at != std::string::npos ? b.substr(at + 7) : b.substr(b.rfind('/') + 1);
       if (b.find("/output/") != std::string::npos) comp = "haptic";
       action->bound.push_back({hand, comp});
+      if (comp.find("pose") != std::string::npos) logf("Pose-Aktion %s: %s", action->name.c_str(), b.c_str());
     }
   }
   logf("Aktionen angehängt, Profil %s", inst->paths.name(chosen).c_str());

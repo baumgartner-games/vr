@@ -257,7 +257,7 @@ es fühlt sich direkt an; Hände, Laufen und Spielgeschehen hängen ≈ 45 ms na
   jede Waffe passend. Hände ohne Waffe gibt es nicht.
 - Die Hinweise von Sandbox (`cl_showhints`) schaltet das Addon während VR aus
   und danach wieder auf den vorigen Wert.
-- Kein Ton in der Brille (kommt aus dem Mac), keine Haptik.
+- Ton kommt in die Brille ([Fernrendern](fernrendern.md), _Ton_), keine Haptik.
 - Einzelspieler; Mehrspieler-Server würden die Blickwinkel-Sprünge der Hand
   ohnehin nicht mögen.
 - Den Windows-„VRMod“ gibt es für macOS nicht (braucht SteamVR); er ist hier

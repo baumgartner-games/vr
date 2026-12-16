@@ -134,6 +134,14 @@ void Net::onPacket(const uint8_t* buf, int n, const sockaddr_in& from) {
     case wire::kVideo:
       onVideo(buf, n);
       break;
+    case wire::kAudio: {
+      if (n < (int)sizeof(wire::AudioHeader) || !audio_) return;
+      const auto* a = (const wire::AudioHeader*)buf;
+      int frames = a->frames;
+      if (a->channels != 2 || (int)sizeof(wire::AudioHeader) + frames * 4 > n) return;
+      audio_->push((const int16_t*)(buf + sizeof(wire::AudioHeader)), frames);
+      break;
+    }
     case wire::kMenu: {
       std::string text((const char*)buf + sizeof(wire::Header), n - sizeof(wire::Header));
       std::lock_guard<std::mutex> l(menuMutex_);

@@ -14,7 +14,9 @@ enum Wire {
       /// Mac → Quest: das Spiele-Menü und was gerade läuft (Text, Zeilen mit Tabs, siehe MenuState).
       menu = 9,
       /// Quest → Mac: ein Spiel wählen (Text: Kennung; leer = zurück ins Menü).
-      select = 10
+      select = 10,
+      /// Mac → Quest: Ton, rohes PCM (AudioCapture.swift)
+      audio = 11
   }
 
   /// Bildkopf in jedem Videopaket (Bytes). Danach kommen die Nutzdaten.

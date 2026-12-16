@@ -284,7 +284,7 @@ in der Brille nicht zu sehen.
 
 - Tastatur statt Gamepad: Lenken und Gas sind gepulst; das Spiel glättet
   Tastenlenkung selbst, fein dosieren geht trotzdem schlechter als mit einem Stick.
-- Kein Ton in der Brille (kommt aus dem Mac), keine Haptik.
+- Ton kommt in die Brille ([Fernrendern](fernrendern.md), _Ton_), keine Haptik.
 - Der Mac muss angemeldet und nicht gesperrt sein (Fenster aufnehmen, Tasten).
 - Ein Host je Mac: läuft der Dienst, belegt er UDP 47800.
 - Die Tafel steht im LOCAL-Raum: wer nach dem Start der App aufsteht oder sich

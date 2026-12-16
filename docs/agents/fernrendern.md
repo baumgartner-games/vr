@@ -419,7 +419,7 @@ Wie zu lesen:
   macOS ohne Apples Entitlement nicht. Maus fehlt noch. Für Garry's Mod gibt es den Weg mit
   echtem VR: Bildquelle `--source=gmod`, das Spiel rendert beide Augen selbst
   und bekommt die Posen samt Knöpfen ([Garry's Mod in der Quest](gmod-vr.md)).
-- Kein Ton, keine Haptik.
+- Ton: siehe _Ton_ unten. Keine Haptik.
 - Mehrere Macs: Die App nimmt den ersten, der antwortet (keine Auswahl).
 - Spiele starten und wechseln aus der Brille: [Spiele-Menü](spielemenue.md)
   (`bgvr-host --menue`, als Dienst über `native/mac-host/dienst.sh`).
@@ -430,3 +430,21 @@ Wie zu lesen:
 - Unter 30 ms mit dem Spiel selbst bräuchte einen Renderer auf dem Mac ohne
   Chrome dazwischen; der Prüfraum zeigt, dass die Kette es kann
   (Pose → dekodiert 18 ms).
+
+### Ton (16.12.2026)
+
+Gewünscht, nachdem The Lab lief: _„ich habe kein Ausgabe Ton an der Quest?"_
+
+- Mac: `AudioCapture.swift` nimmt den **ganzen Systemton** per ScreenCaptureKit auf
+  (`capturesAudio`, der eigene Prozess ausgenommen), solange eine Quest Posen schickt
+  (`updateAudio` im Sekundentakt). Spiele unter CrossOver spielen normal über CoreAudio, also kommt
+  alles mit. Abschalten: `--kein-ton`.
+- Leitung: Pakettyp 11 (`kAudio`), `AudioHeader` + rohes PCM, 48 kHz Stereo 16 Bit, 240 Frames
+  (5 ms) je Paket, 200 Pakete/s, rund 1,5 Mbit/s. Kein Codec: ein verlorenes Paket ist ein Knackser.
+- Quest: `audio.cpp`, Ringpuffer → AAudio (Low Latency). Hält 40 ms vor, bevor es spielt. Bei mehr
+  als 120 ms (Uhren laufen auseinander) springt es zurück auf 40 ms. Läuft es leer, wird neu vorgehalten.
+- Statuszeile der Quest: `ton 200/s pegel 23% puffer 48 ms leer 0 gekuerzt 0`. `pegel` ist der
+  lauteste Wert der Sekunde, so lässt sich ohne Brille prüfen, ob wirklich Ton ankommt
+  (`afplay /System/Library/Sounds/Glass.aiff` → ≈ 19 %).
+- Der Mac spielt weiter mit, die Lautstärke regelt man am Mac (ScreenCaptureKit nimmt vor dem
+  Lautstärkeregler auf, also kann man den Mac leise drehen).

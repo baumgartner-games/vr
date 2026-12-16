@@ -10,6 +10,7 @@
 #include <thread>
 #include <vector>
 
+#include "audio.h"
 #include "protocol.h"
 
 int64_t nowNs();
@@ -47,6 +48,9 @@ class Net {
     text = menu_;
     return menuVersion_;
   }
+  /// Ton vom Mac (nil, wenn AAudio nicht aufging).
+  AudioOut* audio() { return audio_; }
+  void setAudio(AudioOut* a) { audio_ = a; }
   bool connected() const { return hasHost_; }
   HostInfo host() {
     std::lock_guard<std::mutex> l(hostMutex_);
@@ -74,6 +78,7 @@ class Net {
   void complete(FrameIn& f);
 
   std::function<void(FrameIn&)> onFrame_;
+  AudioOut* audio_ = nullptr;
   std::mutex menuMutex_;
   std::string menu_;
   int menuVersion_ = 0;

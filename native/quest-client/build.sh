@@ -40,11 +40,11 @@ GLUE="$NDK/sources/android/native_app_glue"
 
 FLAGS="-O2 -fPIC -Wall -Wno-unused-function -I$XR_INC -I$GLUE -DANDROID"
 "$CC" $FLAGS -c "$GLUE/android_native_app_glue.c" -o "$OUT/obj/glue.o"
-for f in main decoder net android_util; do
+for f in main decoder net audio android_util; do
   "$CXX" $FLAGS -std=c++17 -c "src/$f.cpp" -o "$OUT/obj/$f.o"
 done
 "$CXX" -shared -o "$OUT/lib/arm64-v8a/libbgvrremote.so" "$OUT"/obj/*.o \
-  -L"$XR_LIB" -lopenxr_loader -landroid -llog -lEGL -lGLESv3 -lmediandk -lnativewindow -ljnigraphics \
+  -L"$XR_LIB" -lopenxr_loader -landroid -llog -lEGL -lGLESv3 -lmediandk -laaudio -lnativewindow -ljnigraphics \
   -static-libstdc++ -Wl,-u,ANativeActivity_onCreate -Wl,--no-undefined
 cp "$XR_LIB/libopenxr_loader.so" "$OUT/lib/arm64-v8a/"
 

@@ -22,6 +22,7 @@ enum Kind : uint8_t {
   kStats = 8,
   kMenu = 9,     // Mac → Quest: Spiele-Menü und Zustand, Text (Zeilen, Felder mit Tab), siehe main.swift sendMenu
   kSelect = 10,  // Quest → Mac: Spiel wählen, Text = Kennung; leer = zurück ins Menü
+  kAudio = 11,   // Mac → Quest: Ton, AudioHeader + Stereo-PCM 16 Bit 48 kHz (AudioCapture.swift)
 };
 
 enum VideoFlags : uint8_t { kKey = 1, kHevc = 2, kFlat = 4, kFlipY = 8 };
@@ -67,6 +68,9 @@ struct PosePacket {
   /// Wo der Strahl jeder Hand die Leinwand trifft: u, v (0…1, links oben = 0,0); −1 = daneben.
   /// Der Mac macht daraus die Mausposition (Profile mit „zeiger“). Ältere Hosts lesen es nicht.
   float pointer[4];
+  /// Griffpose je Hand (OpenXR grip/pose): so halten Spiele (SteamVR, OpenXR) ihre Handmodelle.
+  /// `aim` zeigt dagegen den Strahl. Ältere Empfänger lesen es nicht.
+  Pose7 grip[2];
 };
 
 /// Mac → Quest, ein Stück eines Bildes; danach die Nutzdaten.
@@ -90,6 +94,14 @@ struct VideoHeader {
   Eye eyes[2];  // so wurde gerendert — so geht es in die Projektionsebene
 };
 
+struct AudioHeader {
+  Header h;
+  uint32_t seq;
+  uint16_t frames;
+  uint8_t channels;
+  uint8_t pad;
+};
+
 struct PingPacket {
   Header h;
   int64_t questNs;
@@ -102,7 +114,7 @@ struct PongPacket {
 };
 #pragma pack(pop)
 
-static_assert(sizeof(PosePacket) == 8 + 336, "Posenpaket passt nicht zu Protocol.swift");
+static_assert(sizeof(PosePacket) == 8 + 336 + 56, "Posenpaket passt nicht zu Protocol.swift");
 static_assert(sizeof(VideoHeader) == 152, "Bildkopf passt nicht zu Protocol.swift");
 constexpr int kVideoPayload = kMaxPacket - (int)sizeof(VideoHeader);
 

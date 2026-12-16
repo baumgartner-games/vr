@@ -126,6 +126,10 @@ final class HostLoop {
   var lastSentNs: UInt64 = 0
   var input: InputMapper?
   var lastMenuText = ""
+  /// Systemton an die Quest, solange eine verbunden ist (`--kein-ton` schaltet ab).
+  var audio: AudioCapture?
+  private let audioLock = NSLock()
+  private var audioTarget: sockaddr_in?
   /// So lange ohne Pose (Brille ab, App zu) → Spiel beenden, Host ruht.
   let idleStopNs: UInt64 = 300_000_000_000
 
@@ -133,6 +137,25 @@ final class HostLoop {
     self.source = source
     udp = try UdpSocket(port: Wire.port)
     runner = profiles.map { GameRunner(profiles: $0) }
+    if args["kein-ton"] == nil {
+      audio = AudioCapture { [weak self] data in
+        guard let self else { return }
+        self.audioLock.lock()
+        let to = self.audioTarget
+        self.audioLock.unlock()
+        if let to { self.udp.send(data, to: to) }
+      }
+    }
+  }
+
+  /// Ton an, solange eine Quest Posen schickt; sonst aus.
+  func updateAudio() {
+    guard let audio else { return }
+    let live = client != nil && lastPoseNs > 0 && monoNs() - lastPoseNs < 3_000_000_000
+    audioLock.lock()
+    audioTarget = live ? client : nil
+    audioLock.unlock()
+    if live { audio.start() } else { audio.stop() }
   }
 
   func run() throws {
@@ -433,6 +456,7 @@ final class HostLoop {
   }
 
   func report() {
+    updateAudio()
     // Ruhendes Fenster: einmal je Sekunde das letzte Bild, damit eine neue Brille etwas sieht.
     if let source, !source.poseDriven, let last = lastWindowFrame, monoNs() - last.readyNs > 1_000_000_000 {
       // Als Schlüsselbild: ging das erste Bild eines ruhenden Titelbildschirms verloren (LIMBO,

@@ -109,9 +109,10 @@ struct App {
 
   // Eingabe
   XrActionSet actionSet = XR_NULL_HANDLE;
-  XrAction aim, trigger, squeeze, stick, stickClick, lower, upper, thumbrest, menuBtn;
+  XrAction aim, grip, trigger, squeeze, stick, stickClick, lower, upper, thumbrest, menuBtn;
   XrPath hands[2];
-  XrSpace aimSpace[2];
+  XrSpace aimSpace[2], gripSpace[2];
+  AudioOut* audio = nullptr;
 
   // Ausgabe
   struct Chain {
@@ -391,6 +392,7 @@ static bool initXr() {
     CHECK(xrCreateAction(g.actionSet, &c, a));
   };
   action(&g.aim, "aim", XR_ACTION_TYPE_POSE_INPUT);
+  action(&g.grip, "grip", XR_ACTION_TYPE_POSE_INPUT);
   action(&g.trigger, "trigger", XR_ACTION_TYPE_FLOAT_INPUT);
   action(&g.squeeze, "squeeze", XR_ACTION_TYPE_FLOAT_INPUT);
   action(&g.stick, "stick", XR_ACTION_TYPE_VECTOR2F_INPUT);
@@ -402,6 +404,8 @@ static bool initXr() {
   std::vector<XrActionSuggestedBinding> b = {
       {g.aim, path("/user/hand/left/input/aim/pose")},
       {g.aim, path("/user/hand/right/input/aim/pose")},
+      {g.grip, path("/user/hand/left/input/grip/pose")},
+      {g.grip, path("/user/hand/right/input/grip/pose")},
       {g.trigger, path("/user/hand/left/input/trigger/value")},
       {g.trigger, path("/user/hand/right/input/trigger/value")},
       {g.squeeze, path("/user/hand/left/input/squeeze/value")},
@@ -433,6 +437,8 @@ static bool initXr() {
     sc.subactionPath = g.hands[i];
     sc.poseInActionSpace.orientation.w = 1;
     CHECK(xrCreateActionSpace(g.session, &sc, &g.aimSpace[i]));
+    sc.action = g.grip;
+    CHECK(xrCreateActionSpace(g.session, &sc, &g.gripSpace[i]));
   }
   return true;
 }
@@ -994,6 +1000,9 @@ static void sendPose(XrTime displayTime, const XrView* views) {
     auto& h = p.hands[i];
     h.valid = (hl.locationFlags & XR_SPACE_LOCATION_POSITION_VALID_BIT) ? 1 : 0;
     h.aim = pose7(hl.pose);
+    XrSpaceLocation gl{XR_TYPE_SPACE_LOCATION};
+    xrLocateSpace(g.gripSpace[i], g.world, displayTime, &gl);
+    p.grip[i] = pose7((gl.locationFlags & XR_SPACE_LOCATION_ORIENTATION_VALID_BIT) ? gl.pose : hl.pose);
     XrActionStateGetInfo gi{XR_TYPE_ACTION_STATE_GET_INFO};
     gi.subactionPath = g.hands[i];
     XrActionStateFloat f{XR_TYPE_ACTION_STATE_FLOAT};
@@ -1111,6 +1120,11 @@ static void report(int64_t now) {
            g.xrFrames / secs, g.refreshHz, g.newImages / secs, complete, dropped, keys, mbps,
            g.up.get(), g.wait.get(), g.render.get(), g.encode.get(), g.macTotal.get(), g.transfer.get(), g.decode.get(),
            g.toDecoded.get(), g.toSubmit.get(), g.toShown.get(), g.lead.get(), g.ahead.get(), g.ahead.avg(), g.net->rttNs() / 1e6, g.latchMs);
+  if (g.audio) {
+    size_t l = strlen(line);
+    snprintf(line + l, sizeof(line) - l, " | ton %d/s pegel %d%% puffer %d ms leer %d gekuerzt %d", g.audio->packets.exchange(0), g.audio->peak.exchange(0) * 100 / 32767,
+             g.audio->bufferedMs(), g.audio->underruns.exchange(0), g.audio->dropped.exchange(0));
+  }
   LOG("%s", line);
   g.net->sendStats(line);
   if (g.showStats) {
@@ -1335,8 +1349,14 @@ static void pollEvents() {
 }
 
 static void onCmd(android_app* app, int32_t cmd) {
-  if (cmd == APP_CMD_RESUME) g.resumed = true;
-  if (cmd == APP_CMD_PAUSE) g.resumed = false;
+  if (cmd == APP_CMD_RESUME) {
+    g.resumed = true;
+    if (g.audio) g.audio->resume();
+  }
+  if (cmd == APP_CMD_PAUSE) {
+    g.resumed = false;
+    if (g.audio) g.audio->pause();
+  }
 }
 
 void android_main(android_app* app) {
@@ -1350,6 +1370,8 @@ void android_main(android_app* app) {
   }
   g.decoder = new Decoder(onDecoded);
   g.net = new Net(onFrame);
+  g.audio = new AudioOut();
+  g.net->setAudio(g.audio);
   std::string host = intentString(app, "host");
   g.showStats = intentString(app, "stats") != "0";
   g.overlayTest = intentString(app, "menuetest") == "1";

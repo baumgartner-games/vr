@@ -92,6 +92,20 @@ und Steam der Bottle neu starten.
 Nächste Schritte, falls gewünscht: `XR_KHR_opengl_enable` (Earth VR) und `XR_KHR_D3D12_enable`
 (Open Brush, Alyx-ähnliche neuere Spiele) in der Laufzeit.
 
+### Hände: Griff- und Zeigepose (16.12.2026)
+
+Gemeldet aus The Lab: _„die Hände sind in vr nicht Posen gleich mit den Controllern. Es müsste um 90°
+gedreht werden"_ (Finger zeigten zum Boden). Ursache: Die Quest-App schickte nur die Zeigepose
+(`aim/pose`), die Laufzeit gab sie für jede Pose-Aktion zurück. OpenComposite hängt die Handmodelle
+aber an `grip/pose` (Aktionen `legacy-left-grip-pose` usw., siehe Log `Pose-Aktion …`).
+
+Jetzt schickt die Quest-App am Ende des Posenpakets zusätzlich `grip[2]` (Posenpaket 400 statt 344
+Bytes, ältere Empfänger lesen nur den Anfang). Die Laufzeit gibt einer Aktion, die für diese Hand
+an `…/grip/pose` gebunden ist, die Griffpose, allen anderen die Zeigepose. Garry's Mod bleibt bei
+der Zeigepose (dort ist der Versatz in `bgvr_haende.lua` eingerechnet).
+
+Ton: siehe [Fernrendern](fernrendern.md), _Ton_.
+
 ## Gemessen (15.12.2026, echte Quest, Ende zu Ende)
 
 | Programm | neu/s | verworfen | Mbit/s | Pose → Anzeige |
