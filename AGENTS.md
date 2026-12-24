@@ -199,6 +199,9 @@ Stichpunkten).
 - **[Unser Haus](docs/agents/zuhause.md)** (`#zuhause`) — Die Doppelhaushälfte des Besitzers nach Grundriss, zwei Geschosse mit begehbarer Treppe, Klinker, Satteldach, Garten und Straße; ein Kind des Hausbaus. Keine Adressen, Namen oder Fotos ins Repository.
   Darin: Wie es gebaut ist · Maße und Annahmen (Räume, Gitter, Treppe) · Was fehlt · Was wo liegt.
 
+- **[Zuhause mit Krabbe](docs/agents/heim.md)** (`heim.html`, `native/heim`, `npm run heim`) — Claude als Krabbe in der Wohnung des Besitzers, Web und native Quest-App aus einem Kern, fotorealistische Räume mit vorberechnetem Licht.
+  Darin: Wie es gebaut ist · Foto-Welt · App bauen und starten · Messwerte · Zum Prüfen · Offen.
+
 ### Spielideen
 
 - **[Spielideen](docs/spielideen/README.md)** — Die Konzepte der Spiele in einfachem Markdown, eine Datei je Spiel: worum es geht, wie eine Runde läuft, was noch fehlt. Nicht wie es gebaut ist, sondern was es sein soll.

@@ -443,6 +443,8 @@ export default defineConfig({
         remote: resolve(__dirname, 'remote.html'),
         // Stardew als Diorama, die Seite zum SMAPI-Mod (`src/stardew/main.ts`).
         stardew: resolve(__dirname, 'stardew.html'),
+        // Zuhause mit Krabbe (`src/heim/web.ts`), derselbe Kern wie in `native/heim`.
+        heim: resolve(__dirname, 'heim.html'),
       },
       output: {
         entryFileNames: 'assets/[name]-[hash].js',

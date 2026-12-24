@@ -28,3 +28,6 @@ native/quest-pwa/build/
 
 # Garry's Mod in VR: Build-Ausgaben und geholte Header nie einchecken.
 native/gmod-vr/build/
+
+# Zuhause als Quest-App (OpenXR + QuickJS).
+native/heim/build/
