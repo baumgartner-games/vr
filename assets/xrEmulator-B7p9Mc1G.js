@@ -1,0 +1,3 @@
+const __vite__mapDeps=(i,m=__vite__mapDeps,d=(m.f||(m.f=["assets/xr-emulator-3HrPrTpE.js","assets/three-B91IbgN4.js"])))=>i.map(i=>d[i]);
+import{_ as i}from"./preload-helper-OApiy4GD.js";let n=null;function u(t=!1){return n??=(async()=>{const[{XRDevice:a,metaQuest3:l},{DevUI:o},{default:s}]=await Promise.all([i(()=>import("./xr-emulator-3HrPrTpE.js").then(e=>e.i),__vite__mapDeps([0,1])),i(()=>import("./xr-emulator-3HrPrTpE.js").then(e=>e.a),__vite__mapDeps([0,1])),i(()=>import("./xr-emulator-3HrPrTpE.js").then(e=>e.w),__vite__mapDeps([0,1]))]),r=new a(l);r.installRuntime({forceInstall:!0}),globalThis.bgvrXr=r,!t&&(new s,new o(r))})(),n}function m(t){return new URLSearchParams(t).get("xr")==="sim"}export{u as a,m as e};
+//# sourceMappingURL=xrEmulator-B7p9Mc1G.js.map
