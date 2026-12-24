@@ -5,7 +5,8 @@ Lichtkarten) eine Foto-Welt für `src/heim/foto.ts`.
     foto-backen.py <ordner> <name> [--astcenc PFAD]
 
 Schreibt nach ~/Documents/Zuhause-Daten/foto: <name>.raum (ASTC, Quest-App) und <name>.web.raum (JPEG, Browser),
-dazu je Stockwerk eine Bühne in wohnungen/. Aufbau: 'RAUM', u32 Kopflänge, Kopf (JSON), Daten.
+dazu je Stockwerk eine Bühne in wohnungen/. Liegt im Ordner eine `raeume.json`, kommen Räume, Sichtbarkeit,
+Merkpunkte und Zieldatei daher (eigene Wohnung). Aufbau: 'RAUM', u32 Kopflänge, Kopf (JSON), Daten.
 Ecke: Ort 3f, Normale 3 i8 + 1, UV 2f, Licht-UV 2 u16 = 28 Byte.
 """
 import argparse, collections, concurrent.futures as cf, io, json, os, pathlib, re, struct, subprocess, tempfile
@@ -24,6 +25,8 @@ RAEUME = {
     'eltern': ('Schlafzimmer', [[0, 3.72, 0, 4.16]], OG, OG + 2.6, [2, OG + 1.4, 2.7], 2), 'kind2': ('Kinderzimmer 2', [[3.83, 6.84, 0, 5.39]], OG, OG + 2.6, [4.9, OG + 1.4, 3.2], 2), 'kind': ('Kinderzimmer 1', [[3.83, 6.84, 5.5, 10.26]], OG, OG + 2.6, [5, OG + 1.4, 7.6], 2),
     'bad': ('Bad', [[0, 3.72, 6.71, 10.26]], OG, OG + 2.6, [2.3, OG + 1.4, 8.2], 0), 'flurO': ('Flur oben', [[0, 3.72, 4.27, 6.6]], OG, OG + 2.6, [2.9, OG + 1.4, 5.4], 1),
 }
+EIGEN = json.loads((ein / 'raeume.json').read_text()) if (ein / 'raeume.json').exists() else None  # andere Wohnung als das Haus
+if EIGEN: RAEUME = {k: tuple(v) for k, v in EIGEN['raeume'].items()}
 RN = [*RAEUME, 'aussen']; ATLAS = ['egS', 'egM', 'ogS', 'ogM', 'ext', 'gnd']; ART = r'^(dyn|mod|egS|egM|ogS|ogM|ext|gnd|glas|spiegel|zaun|innen)__'
 b = (ein / 'haus.glb').read_bytes(); n = struct.unpack('<I', b[12:16])[0]; g = json.loads(b[20:20 + n]); bin_ = b[28 + n:]; H = json.loads((ein / 'haus.json').read_text())
 sicht = json.loads((ein / 'sicht.json').read_text()) if (ein / 'sicht.json').exists() else {}
@@ -98,6 +101,7 @@ def astc(k):
     return w, h, o
 with cf.ThreadPoolExecutor(6) as ex: fertig = list(ex.map(astc, range(len(bilder))))
 raeume = [{'id': k, 'name': n, 'kaesten': ks, 'y0': y0, 'y1': y1, 'sonde': so, 'gruppe': gr, 'og': int(y0 > 1), 'licht': H['licht'].get(k)} for k, (n, ks, y0, y1, so, gr) in RAEUME.items()] + [{'id': 'aussen', 'name': 'Draußen', 'kaesten': [], 'y0': -9, 'y1': 99, 'sonde': [9, 2.2, 14], 'gruppe': 0, 'og': 0, 'licht': None}]
+if EIGEN: sicht = {k: sorted({t['nr'] for t in teile if t['nr'] >= 0 and RN[t['raum']] in v}) for k, v in EIGEN['sicht'].items()}
 for r in raeume: r['sicht'] = sicht.get(r['id'])
 def schreibe(web):
     dat, tx = bytearray(), []
@@ -115,11 +119,14 @@ schreibe(False); schreibe(True)
 def stoffbox(namen, raum):
     B = [t['box'] for t in teile if stoffe[t['s']]['n'] in namen and t['raum'] == RN.index(raum)]
     return [min(x[i] for x in B) for i in range(3)] + [max(x[i] for x in B) for i in range(3, 6)] if B else None
-for og, y in ((0, 0), (1, OG)):
+def buehne(name, R, hin, moe, start, versatz, datei, hoehe=2.6):
+    w = {'name': name, 'hoehe': hoehe, 'raeume': [{'name': v[0], 'boden': '#c9a57a', 'ecken': [[k[0] - .1, k[2] - .1], [k[1] + .1, k[2] - .1], [k[1] + .1, k[3] + .1], [k[0] - .1, k[3] + .1]]} for _, v in R for k in v[1]], 'waende': [], 'hindernisse': hin, 'moebel': moe, 'start': start, 'blick': 0, 'foto': {'name': A.name, 'versatz': versatz}}
+    datei.write_text(json.dumps(w, ensure_ascii=False, indent=1)); print(name, len(hin), 'Hindernisse', len(moe), 'Merkpunkte')
+if EIGEN: buehne(EIGEN['name'], [*RAEUME.items()], [[c[0], c[1], c[4], c[5]] for c in H['col'] if c[2] < 1.7 and c[3] > .27], EIGEN['moebel'], EIGEN['start'], [0, 0, 0], daten / EIGEN['datei'], EIGEN['hoehe'])
+for og, y in () if EIGEN else ((0, 0), (1, OG)):
     R = [(k, v) for k, v in RAEUME.items() if (v[2] > 1) == bool(og)]; hin = [[c[0], c[1], c[4], c[5]] for c in H['col'] if c[2] < y + 1.7 and c[3] > y + .27] + [[0, 2.205, 4.27, 6.595]]; moe = []
     if not og:
         for id_, name, bx, dreh in (('sofa', 'Sofa', stoffbox(['sofa'], 'wohnen'), 0), ('schreibtisch', 'Schreibtisch', stoffbox(['screen'], 'arbeit'), 0), *((('kuehl', T['name'], T['box'], 90),) if (T := next((t for t in tueren if 'ühlschrank' in t['name']), None)) else ())):
             if bx: moe.append({'id': id_, 'name': name, 'modell': 'marke', 'x': round((bx[0] + bx[3]) / 2, 2), 'z': round((bx[2] + bx[5]) / 2, 2), 'dreh': dreh, 'b': round(bx[3] - bx[0], 2), 'h': round(bx[4], 2), 't': round(bx[5] - bx[2], 2)})
-    w = {'name': 'Haus oben' if og else 'Haus unten', 'hoehe': 2.6, 'raeume': [{'name': v[0], 'boden': '#c9a57a', 'ecken': [[k[0] - .1, k[2] - .1], [k[1] + .1, k[2] - .1], [k[1] + .1, k[3] + .1], [k[0] - .1, k[3] + .1]]} for _, v in R for k in v[1]], 'waende': [], 'hindernisse': hin, 'moebel': moe, 'start': [3.2, 5.2] if og else [4.3, 3.75], 'blick': 0, 'foto': {'name': A.name, 'versatz': [0, -y, 0]}}
-    (daten / 'wohnungen' / f"{A.name}-{'oben' if og else 'unten'}.json").write_text(json.dumps(w, ensure_ascii=False, indent=1)); print(w['name'], len(hin), 'Hindernisse', moe)
+    n = 'oben' if og else 'unten'; buehne(f'Haus {n}', R, hin, moe, [3.2, 5.2] if og else [4.3, 3.75], [0, -y, 0], daten / 'wohnungen' / f'{A.name}-{n}.json')
 print(len(teile), 'Teile', len(stoffe), 'Stoffe', len(tueren), 'Türen', len(bilder), 'Bilder')

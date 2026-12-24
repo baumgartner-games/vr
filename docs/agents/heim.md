@@ -46,7 +46,14 @@ gehen Schränke auf, funktioniert der Röntgenblick und lässt sich umstellen.
 macht aus `haus.glb` + Lichtkarten zwei Dateien (`.raum` mit ASTC für die App,
 `.web.raum` mit JPEG) und je Stockwerk eine Bühne in `wohnungen/`. `astcenc`
 kommt von github.com/ARM-software/astc-encoder. Räume, Sonden und Lampengruppen
-des Hauses stehen oben im Skript; für die Wohnung kommen eigene dazu.
+des Hauses stehen oben im Skript. Eine andere Wohnung bringt sie in
+`raeume.json` im web-Ordner selbst mit (dazu Sichtbarkeit je Raum, Merkpunkte
+für die Krabbe, Startpunkt, Zieldatei).
+
+Die echte Wohnung entsteht außerhalb des Repositorys in
+`~/Documents/Zuhause-Daten/blender`: Grundriss aus der Karte des Saugroboters
+(5 cm je Pixel, Fahrspuren zeigen Türen und Möbelfüße), Werkzeuge und Stoffe aus
+dem Hausrundgang. Ablauf und offene Punkte stehen dort in `STAND.md`.
 
 Spiegelungen: je Raum eine Würfelkarte, die App rechnet eine Seite je Bild.
 Lichtwechsel (Tag, Abend) rechnet sie neu.
@@ -65,11 +72,11 @@ Weitere Angaben zum Messen: `--es mass 1.0` (Auflösung), `--es fov 0`,
 
 ## Messwerte (Quest 3, 25.12.2026, Brille liegt still)
 
-| Szene | Bilder/s | GPU |
-| --- | --- | --- |
-| Beispielwohnung, 2096×2200 je Auge, 4× MSAA | 90 | 28 % |
-| Haus, Foto-Welt, ohne Sortierung und Randabsenkung | 78 | 98 % |
-| Haus, Foto-Welt, vorn zuerst, `mediump`, Rand gröber | 90 | 87 % |
+| Szene                                                | Bilder/s | GPU  |
+| ---------------------------------------------------- | -------- | ---- |
+| Beispielwohnung, 2096×2200 je Auge, 4× MSAA          | 90       | 28 % |
+| Haus, Foto-Welt, ohne Sortierung und Randabsenkung   | 78       | 98 % |
+| Haus, Foto-Welt, vorn zuerst, `mediump`, Rand gröber | 90       | 87 % |
 
 Gemessen an **einer** Stelle im Wohnraum. Mit Kopfbewegung noch offen.
 
@@ -80,7 +87,7 @@ Gemessen an **einer** Stelle im Wohnraum. Mit Kopfbewegung noch offen.
 - `POST http://127.0.0.1:8461/schicke?k=<Schlüssel>` schickt der Krabbe eine
   Nachricht: `komm`, `menue`, `xray`, `licht`, `echt`, `foto`, `ort`.
 - Brille auf dem Tisch: „Ohne Tracking fortfahren“ findet `uiautomator dump
-  --windows`, angetippt wird auf der Anzeige des Dialogs (`dumpsys input`,
+--windows`, angetippt wird auf der Anzeige des Dialogs (`dumpsys input`,
   `displayId` ungleich 0), nicht auf 0.
 
 ## Offen

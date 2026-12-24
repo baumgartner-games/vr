@@ -1,9 +1,9 @@
-// Bilder einer Foto-Welt: node tools/heim/foto-bilder.mjs <ziel-ordner> [ort]. Braucht den laufenden Server.
+// Bilder einer Foto-Welt: node tools/heim/foto-bilder.mjs <ziel-ordner> [ort] [name:x:z:nach-x:nach-z:neigung[:abend] …]. Braucht den laufenden Server.
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import { chromium } from 'playwright';
-const [ziel = '/tmp', ort = 'Haus unten'] = process.argv.slice(2), k = readFileSync(join(homedir(), 'Documents/Zuhause-Daten/schluessel'), 'utf8').trim();
+const [ziel = '/tmp', ort = 'Haus unten', ...blicke] = process.argv.slice(2), k = readFileSync(join(homedir(), 'Documents/Zuhause-Daten/schluessel'), 'utf8').trim();
 const b = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-angle=metal'] }), s = await b.newPage({ viewport: { width: 1280, height: 800 } });
 let fehler = 0;
 s.on('pageerror', (e) => { fehler++; console.log('FEHLER', e.message); });
@@ -14,6 +14,11 @@ await s.evaluate((o) => window.heim.sende({ typ: 'ort', name: o }), ort);
 await s.waitForFunction('window.heim.foto?.kopf', null, { timeout: 60000 });
 await s.waitForTimeout(2500);
 const bild = async (n, g, ni, x, z) => { await s.evaluate(`zeige(${g},${ni},${x},${z})`); await s.waitForTimeout(1800); await s.screenshot({ path: `${ziel}/${n}.png` }); };
+for (const q of blicke) {
+  const [n, x, z, nx, nz, ni = -0.12, abend] = q.split(':'); await s.evaluate(`heim.foto.licht(${!!abend})`); if (abend) await s.waitForTimeout(1500);
+  await bild(n, Math.atan2(x - nx, z - nz), ni, x, z);
+}
+if (blicke.length) { console.log('Fehler:', fehler); await b.close(); process.exit(); }
 await bild('f1', 0.73, -0.08, 4.3, 3.75);
 await bild('f2', -2.4, -0.12, 1.6, 1.2);
 await s.evaluate('heim.foto.licht(true)'); await s.waitForTimeout(2500);
