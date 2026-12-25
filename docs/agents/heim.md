@@ -32,6 +32,15 @@ src/heim/kern.ts   alles, was entscheidet (Wege, Menü, Spiele, Sprache, Einmess
 - Ports: 8460 https (Brille, Handy), 8461 http nur für diesen Mac, 8462 App.
   Alles nur mit Schlüssel. `~/Documents/Zuhause-Daten/adressen.txt` nennt die
   Adressen.
+- **Fehlermelder in jeder Seite**: `seite()` in `server.mjs` setzt `melder.js` vor
+  alles andere, neue Seiten also nur darüber ausliefern. Fehler samt letzter
+  Schritte landen in `~/Documents/Zuhause-Daten/fehler.jsonl` und im Verlauf. Eine
+  Marke in `sessionStorage` verrät beim nächsten Laden, dass der Browser die Seite
+  hart beendet hat (Speicher voll am Handy), dafür gibt es kein Ereignis.
+- **Zertifikat**: `tls.pem` und `tls.key` im Datenordner dürfen Verweise auf ein
+  Zertifikat sein, dem die Geräte schon trauen. Ohne sie erzeugt der Server ein eigenes.
+- **Speicher am Handy**: Die Foto-Welt lädt Bilder nacheinander und gibt sie sofort
+  frei, Handys bekommen Lichtkarten mit höchstens 2048, nach einem Absturz 1024 Pixeln.
 - **Privates bleibt draußen**: Wohnung, Fotos, Foto-Welten, Schlüssel liegen in
   `~/Documents/Zuhause-Daten`, nie im Repository. `beispiel.ts` ist erfunden.
 

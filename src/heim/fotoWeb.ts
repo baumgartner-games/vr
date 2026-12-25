@@ -36,6 +36,8 @@ export function fotoBuehne(
   adresse: (name: string) => string,
   da: (k: FotoKopf) => void,
   melde: (t: string) => void,
+  /** Größte Kante für Lichtkarten und übrige Bilder. Handys beenden die Seite sonst: Unverkleinert sind es über 500 MB. */
+  grenze: [licht: number, sonst: number] = [4096, 4096],
 ): FotoBuehne & { vorBild(kamera: THREE.Vector3): void } {
   const W = { value: Array.from({ length: FOTO_WERTE / 4 }, () => new THREE.Vector4()) },
     auge = { value: new THREE.Vector3() },
@@ -64,24 +66,44 @@ export function fotoBuehne(
       n = new DataView(b).getUint32(4, true),
       k = JSON.parse(new TextDecoder().decode(new Uint8Array(b, 8, n))) as FotoKopf,
       d = 8 + n;
-    const bilder = await Promise.all(
-      k.bilder.map(async (x) => {
-        const img = await createImageBitmap(
-            new Blob([new Uint8Array(b, d + x.stufen[0]![0], x.stufen[0]![1])], { type: x.art }),
-            { colorSpaceConversion: 'none' },
-          ),
-          t = new THREE.Texture(img);
-        t.flipY = false;
-        t.wrapS = t.wrapT = THREE.RepeatWrapping;
-        t.colorSpace = x.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-        t.generateMipmaps = Boolean(x.mips);
-        t.minFilter = x.mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
-        t.anisotropy = 8;
-        t.needsUpdate = true;
-        return t;
-      }),
-    );
-    if (laedt !== name) return;
+    const licht = new Set(k.karten.flat()),
+      bilder: THREE.Texture[] = [];
+    // Eins nach dem anderen auf die Grafikkarte und das entpackte Bild gleich wieder weg: Alle zugleich
+    // lägen doppelt im Speicher, und daran stirbt der Tab am Handy.
+    for (const [i, x] of k.bilder.entries()) {
+      const wie = { colorSpaceConversion: 'none' } as const;
+      let img = await createImageBitmap(
+        new Blob([new Uint8Array(b, d + x.stufen[0]![0], x.stufen[0]![1])], { type: x.art }),
+        wie,
+      );
+      const teiler = Math.max(img.width, img.height) / grenze[licht.has(i) ? 0 : 1];
+      if (teiler > 1) {
+        const klein = await createImageBitmap(img, {
+          ...wie,
+          resizeWidth: Math.round(img.width / teiler),
+          resizeHeight: Math.round(img.height / teiler),
+          resizeQuality: 'high',
+        });
+        img.close();
+        img = klein;
+      }
+      const t = new THREE.Texture(img);
+      t.flipY = false;
+      t.wrapS = t.wrapT = THREE.RepeatWrapping;
+      t.colorSpace = x.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
+      t.generateMipmaps = Boolean(x.mips);
+      t.minFilter = x.mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter;
+      t.anisotropy = 8;
+      t.needsUpdate = true;
+      renderer.initTexture(t);
+      img.close();
+      bilder.push(t);
+      melde(`Lädt die Wohnung … ${Math.round(((i + 1) / k.bilder.length) * 100)} %`);
+      if (laedt !== name) {
+        for (const alt of bilder) alt.dispose();
+        return;
+      }
+    }
     if (gruppe) scene.remove(gruppe);
     const roh = new Uint8Array(b, d + k.v[0], k.v[1] * 28),
       f = new THREE.InterleavedBuffer(new Float32Array(roh.buffer, roh.byteOffset, k.v[1] * 7), 7);

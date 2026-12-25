@@ -12,7 +12,15 @@ const knopf = document.getElementById('vr') as HTMLButtonElement;
 const status = document.getElementById('status') as HTMLElement;
 
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
-renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+/** Nur im Heimserver da (`tools/heim/melder.js`): letzte Schritte merken und Fehler an den Mac schicken. */
+const melder = (
+  window as {
+    melder?: { schritt(t: string, stufe?: boolean): void; melde(t: string): void; hart: boolean };
+  }
+).melder;
+const handy = matchMedia('(pointer: coarse)').matches && !/OculusBrowser/.test(navigator.userAgent),
+  sparsam = handy || Boolean(melder?.hart);
+renderer.setPixelRatio(Math.min(sparsam ? 1.5 : 2, devicePixelRatio));
 renderer.xr.enabled = true;
 renderer.xr.setReferenceSpaceType('local-floor');
 const scene = new THREE.Scene();
@@ -90,10 +98,17 @@ const foto3 = fotoBuehne(
   renderer,
   scene,
   (n) => `/foto/${n}.web.raum?k=${schluessel ?? ''}`,
-  (k) => kern.fotoDa(k),
+  (k) => {
+    kern.fotoDa(k);
+    melder?.schritt('Wohnung da', true);
+  },
   (t) => {
     status.textContent = t;
+    // Beim Laden kommt jedes Prozent: Für die Spur reicht jedes zehnte Bild.
+    if (t && !/[1-9] %$/.test(t)) melder?.schritt(t, true);
+    if (t.startsWith('Die Wohnung lädt nicht')) melder?.melde(t);
   },
+  melder?.hart ? [1024, 512] : sparsam ? [2048, 1024] : undefined,
 );
 const buehne: Buehne = {
   ...foto3,

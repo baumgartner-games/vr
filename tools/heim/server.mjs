@@ -248,19 +248,33 @@ async function pruefeSpiel(code) {
 
 // --- Leitungen --------------------------------------------------------------------------------------
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.svg': 'image/svg+xml' };
+// Jede Seite bekommt zuerst den Fehlermelder, auch jede künftige: Seiten nur über `seite` ausliefern.
+const seite = (a, f, t = (x) => x) => { a.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' }); a.end(t(readFileSync(join(REPO, f), 'utf8')).replace('<head>', '<head><script src="/melder.js"></script>')); };
+let fehlerZahl = 0; setInterval(() => (fehlerZahl = 0), 60_000).unref();
+/** Bericht aus `melder.js`: ohne Schlüssel, denn auch eine Seite ohne gültigen Schlüssel soll sich melden können. Dafür klein und gedeckelt. */
+function fehler(q, a) {
+  let t = ''; q.setEncoding('utf8'); q.on('data', (d) => { t += d; if (t.length > 16_000) q.destroy(); });
+  q.on('end', () => {
+    a.writeHead(204); a.end();
+    if (++fehlerZahl > 30) return;
+    try { const b = JSON.parse(t), z = JSON.stringify({ zeit: new Date().toISOString(), geraet: String(q.headers['user-agent'] ?? '').slice(0, 200), ...b }).replaceAll(SCHLUESSEL, '…'); appendFileSync(datei('fehler.jsonl'), `${z}\n`, { mode: 0o600 }); sagt('SEITENFEHLER', z.slice(0, 500)); } catch { /* kein Bericht */ }
+  });
+}
 function liefere(q, a) {
   const u = new URL(q.url, 'http://x'), p = u.pathname;
   // Zum Testen, nur auf diesem Mac und mit Schlüssel: eine Nachricht an alle Gäste.
   if (p === '/schicke' && q.method === 'POST' && this === H && passt(u.searchParams.get('k'))) { let t = ''; q.on('data', (d) => (t += d)); q.on('end', () => { try { const m = JSON.parse(t); if (m.typ === 'ort') wechsle(m.name); else alle(m); a.end(`${gaeste.size}\n`); } catch { a.writeHead(400); a.end(); } }); return undefined; }
-  if (p === '/' || p === '/heim.html') { a.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' }); return void a.end(readFileSync(join(REPO, 'heim.html'), 'utf8').replace('/src/heim/web.ts', '/heim.js')); }
-  if (p === '/rundgang') { a.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' }); return void a.end(readFileSync(join(REPO, 'tools/heim/handy.html'))); }
+  if (p === '/fehler' && q.method === 'POST') return fehler(q, a);
+  if (p === '/melder.js') { a.writeHead(200, { 'content-type': MIME['.js'], 'cache-control': 'no-store' }); return void a.end(readFileSync(join(REPO, 'tools/heim/melder.js'))); }
+  if (p === '/' || p === '/heim.html') return seite(a, 'heim.html', (x) => x.replace('/src/heim/web.ts', '/heim.js'));
+  if (p === '/rundgang') return seite(a, 'tools/heim/handy.html');
   if (p === '/rundgang/stand' || p === '/rundgang/foto') {
     if (!rund || !passt(q.headers['x-schluessel'])) { a.writeHead(404); return void a.end(); }
     const antworte = (x) => { a.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-store' }); a.end(JSON.stringify({ ...x, raeume: rund.raeume() })); };
     if (p.endsWith('stand')) return void antworte({});
     let t = ''; q.setEncoding('utf8'); q.on('data', (d) => { t += d; if (t.length > 8e6) q.destroy(); }); q.on('end', () => { Promise.resolve().then(() => rund.handy(JSON.parse(t))).then(antworte, (e) => { sagt('Handyfoto', e.message); a.writeHead(400); a.end(); }); }); return undefined;
   }
-  if (p === '/splat') { a.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' }); return void a.end(readFileSync(join(REPO, 'tools/heim/splat.html'))); }
+  if (p === '/splat') return seite(a, 'tools/heim/splat.html');
   if (p.startsWith('/splat/')) {
     if (!passt(u.searchParams.get('k'))) { a.writeHead(404); return void a.end(); }
     if (p === '/splat/liste') { a.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-store' }); return void a.end(JSON.stringify(readdirSync(datei('splats')).filter((f) => f.endsWith('.json')).map((f) => ({ name: basename(f, '.json'), titel: JSON.parse(readFileSync(datei(`splats/${f}`), 'utf8')).titel })))); }
