@@ -22,6 +22,7 @@ import {
 import { BEISPIEL } from './beispiel';
 import { RC_AUTO } from './spiele';
 import { Foto, type FotoBuehne, type FotoKopf } from './foto';
+import { Rundgang, stand, type RundgangStand } from './rundgang';
 
 /** Was jede Plattform können muss. */
 export interface Buehne extends FotoBuehne {
@@ -39,6 +40,8 @@ export interface Buehne extends FotoBuehne {
   mikrofon(an: boolean): void;
   /** Ein Bild der Kamera an den Mac, `wozu` kommt unverändert mit. */
   foto(wozu: string): void;
+  /** Tiefenbilder der Umgebung an den Mac, so oft je Sekunde (0 = aus). Fehlt, wo es keinen Tiefensensor gibt. */
+  tiefe?(jeSekunde: number): void;
   /** WAV als base64, von einem Ort aus. */
   ton(wav: string, x: number, y: number, z: number): void;
   oeffne(adresse: string): void;
@@ -196,6 +199,14 @@ export class Kern {
   private redetMit = false;
   private foto: Foto | null = null;
   private orte: string[] = [];
+  readonly rundgang = new Rundgang();
+  private rahmen = new Map<number, { id: number; art: string }>();
+  private fotostand = false;
+  private karte: Schild | null = null;
+  private begruesst = new Set<number>();
+  /** Mit dem Stick bewegt: Dann steht man virtuell absichtlich woanders als in echt. */
+  private gelaufen = false;
+  private tiefeAn = 0;
   private freigabe: { id: string; text: string } | null = null;
 
   constructor(private readonly b: Buehne) {
@@ -354,6 +365,7 @@ export class Kern {
   }
   /** Virtuell, echt (nur Overlay, Wände verdecken unsichtbar) und Röntgenblick. */
   private ansicht(): void {
+    this.maleRahmen();
     if (this.wohnung.foto) {
       this.foto!.zeige(!this.echt, this.xray ? 0.3 : 1);
       for (const id of [this.wand, this.boden, this.decke]) this.toene(id, 0);
@@ -475,7 +487,7 @@ export class Kern {
           this.echt = !this.echt;
           this.b.durchsicht(this.echt);
           this.ansicht();
-          if (this.echt) this.starteEinmessen();
+          if (this.echt) this.stelleUns();
         },
       ],
       [
@@ -509,6 +521,26 @@ export class Kern {
           this.sage('Ich schaue mit.');
         },
       ],
+      ...(this.rundgang.plan
+        ? ([
+            [
+              this.rundgang.an ? 'Fotos beim Laufen ausschalten' : 'Fotos beim Laufen einschalten',
+              () => this.sende({ typ: 'rundgang', an: !this.rundgang.an }),
+            ],
+            ['Was fehlt noch an Fotos?', () => this.berichte()],
+            ...(this.echt
+              ? []
+              : [
+                  [
+                    this.fotostand ? 'Fotostand ausblenden' : 'Fotostand an den Wänden zeigen',
+                    () => {
+                      this.fotostand = !this.fotostand;
+                      this.maleRahmen();
+                    },
+                  ],
+                ]),
+          ] as [string, () => void][])
+        : []),
       ['Neu einmessen', () => this.starteEinmessen()],
       ['Spiele-Welten im Browser', () => this.b.oeffne('https://baumgartner-games.github.io/vr/')],
     ];
@@ -569,11 +601,13 @@ export class Kern {
         tu();
       },
     }));
+    this.maleKarte();
   }
   private schliesseMenue(): void {
     if (this.menue) {
       this.menue.an = false;
       this.b.farbe(this.menue.id, 1, 1, 1, 0);
+      this.maleKarte();
     }
   }
   menueKnopf(): void {
@@ -645,6 +679,211 @@ export class Kern {
       `Halte den rechten Controller in die Ecke 1 von ${this.wohnung.raeume[0]!.name} und zieh den Abzug, danach Ecke 2.`,
     );
   }
+  /** Echt und virtuell übereinander: am liebsten von selbst, sonst mit zwei Ecken. */
+  private stelleUns(): void {
+    if (this.wohnung.name !== this.rundgang.plan?.g.name || !this.rundgang.an) {
+      this.starteEinmessen();
+      return;
+    }
+    this.gelaufen = false;
+    if (this.rundgang.rig) this.uebernimm(this.rundgang.rig);
+    else
+      this.sage('Lauf ein bisschen herum und schau dich um, dann finde ich heraus, wo wir sind.');
+  }
+  private uebernimm(rig: ArrayLike<number>): void {
+    for (const i of [0, 2, 3]) this.rig[i] = rig[i]!;
+  }
+
+  // --- Rundgang: fehlende Fotos entstehen beim Herumlaufen ---------------------------
+
+  private stelleRundgang(m: RundgangStand): void {
+    const R = this.rundgang,
+      vorher = R.rig;
+    R.setze(m);
+    const hier = this.wohnung.name === R.plan?.g.name;
+    if (R.rig && hier && !this.gelaufen && !this.einmessen) {
+      const d = Math.hypot(R.rig[0]! - this.rig[0]!, R.rig[2]! - this.rig[2]!),
+        g = Math.abs(R.rig[3]! - this.rig[3]!);
+      // Kleine Verbesserungen würden nur ruckeln.
+      if (!vorher || d > 0.04 || g > 0.015) this.uebernimm(R.rig);
+    }
+    this.stelleTiefe();
+    this.maleRahmen();
+    if (m.hinweis) this.sage(m.hinweis);
+  }
+  private stelleTiefe(): void {
+    const n = !this.rundgang.an || !this.verbunden ? 0 : this.rundgang.rig ? 0.5 : 3;
+    if (n === this.tiefeAn) return;
+    this.tiefeAn = n;
+    this.b.tiefe?.(n);
+  }
+  /**
+   * Der Fotostand auf Wänden, Boden und Decke: orange = noch kein Foto, gelb = eins zu wenig, blau = daran wird
+   * gerade gearbeitet. Was reicht, bleibt frei. In der echten Wohnung immer, virtuell auf Wunsch.
+   */
+  private maleRahmen(): void {
+    const R = this.rundgang,
+      an =
+        R.an &&
+        (this.echt ? R.rig !== null && !this.gelaufen : this.fotostand) &&
+        this.wohnung.name === R.plan?.g.name,
+      hier = this.echt ? R.raum : -1;
+    R.F.forEach((f, i) => {
+      const n = R.zahl[i] ?? 0,
+        arbeit = R.arbeit !== null && R.plan!.g.raeume[f.raum]!.id === R.arbeit.raum,
+        // In echt nur der eigene Raum: Durch Wände hindurch wären die Rahmen nur Gewirr.
+        zeigen = an && (hier < 0 ? !this.echt : f.raum === hier),
+        // Bei Arbeit im Raum reicht der Boden als Zeichen, der Fotostand der Wände bleibt lesbar.
+        blau = arbeit && f.art === 'boden',
+        art = !zeigen ? '' : blau ? 'arbeit' : n >= f.soll ? '' : n ? 'wenig' : 'nichts',
+        alt = this.rahmen.get(i);
+      if ((alt?.art ?? '') === art) return;
+      if (alt) this.b.weg(alt.id);
+      this.rahmen.delete(i);
+      if (!art) return;
+      const [x, y, z] = f.mitte,
+        [nx, ny, nz] = f.n;
+      const id = this.bau.knoten(
+        this.bau.netz(`rahmen${f.b.toFixed(2)},${f.h.toFixed(2)}`, () => rahmenNetz(f.b, f.h)),
+        f.art === 'wand'
+          ? lage(x + nx * 0.04, y, z + nz * 0.04, Math.atan2(nx, nz))
+          : lage(x, y + ny * 0.03, z, 0, (-ny * Math.PI) / 2),
+      );
+      const c = farbe(art === 'arbeit' ? '#3fa9ff' : art === 'wenig' ? '#ffd23f' : '#ff7a2f');
+      this.b.farbe(id, c[0], c[1], c[2], art === 'arbeit' ? 0.7 : 0.5);
+      this.rahmen.set(i, { id, art });
+    });
+    this.maleKarte();
+  }
+  /** Kleiner Grundriss neben dem Menü: Fotostand je Raum, wo wir stehen und woran gerade gearbeitet wird. */
+  private maleKarte(): void {
+    const R = this.rundgang,
+      M = this.menue;
+    if (!M?.an || !R.plan) {
+      if (this.karte) this.b.farbe(this.karte.id, 1, 1, 1, 0);
+      return;
+    }
+    const G = R.plan.g,
+      S = stand(R.plan, R.F, R.zahl),
+      K = G.raeume.flatMap((r) => r.kaesten),
+      x0 = Math.min(...K.map((k) => k[0]!)),
+      x1 = Math.max(...K.map((k) => k[1]!)),
+      z0 = Math.min(...K.map((k) => k[2]!)),
+      z1 = Math.max(...K.map((k) => k[3]!)),
+      px = 512,
+      m = Math.min(464 / (x1 - x0), 560 / (z1 - z0)),
+      oben = 78,
+      py = Math.round(oben + (z1 - z0) * m + 118),
+      ox = (px - (x1 - x0) * m) / 2,
+      w: Bemalung = {
+        px,
+        py,
+        grund: '#1a2130f5',
+        k: [],
+        z: [{ t: 'Fotostand', x: 26, y: 50, s: 32, f: '#ffffff', dick: true }],
+      };
+    G.raeume.forEach((r, i) => {
+      const s = S[i]!,
+        q = s.hat / s.soll,
+        arbeit = R.arbeit?.raum === r.id,
+        f = arbeit ? '#2f7fc4' : q > 0.85 ? '#3f8f5a' : q > 0 ? '#a8842a' : '#a24d22';
+      for (const [a, b, c, d] of r.kaesten as [number, number, number, number][])
+        w.k!.push({
+          x: ox + (a - x0) * m,
+          y: oben + (c - z0) * m,
+          b: (b - a) * m,
+          h: (d - c) * m,
+          f,
+        });
+      const [a, , c] = [...r.kaesten].sort(
+        (u, v) => (v[1]! - v[0]!) * (v[3]! - v[2]!) - (u[1]! - u[0]!) * (u[3]! - u[2]!),
+      )[0] as [number, number, number];
+      const tx = ox + (a - x0) * m + 10,
+        ty = oben + (c - z0) * m + 24;
+      w.z.push({ t: umbruch(r.name, 12)[0]!, x: tx, y: ty, s: 17, f: '#ffffff', dick: true });
+      w.z.push({ t: `${Math.round(q * 100)} %`, x: tx, y: ty + 20, s: 17, f: '#ffffff' });
+    });
+    const hier = this.echt || !this.gelaufen ? R.raum : -1;
+    if (hier >= 0) {
+      const o = ox + (this.kopf[0] - x0) * m,
+        u = oben + (this.kopf[2] - z0) * m;
+      w.k!.push({ x: o - 9, y: u - 9, b: 18, h: 18, f: '#ffffff' });
+    }
+    const y = py - 88;
+    w.z.push({
+      t: R.arbeit
+        ? umbruch(`In Arbeit: ${R.arbeit.text}`, 44)[0]!
+        : 'Gerade wird an keinem Raum gearbeitet.',
+      x: 26,
+      y,
+      s: 20,
+      f: R.arbeit ? '#8fcbff' : '#c8d0dc',
+    });
+    (
+      [
+        ['#a24d22', 'fehlt'],
+        ['#a8842a', 'zu wenig'],
+        ['#3f8f5a', 'reicht'],
+        ['#2f7fc4', 'in Arbeit'],
+      ] as const
+    ).forEach(([f, t], i) => {
+      w.k!.push({ x: 26 + i * 118, y: y + 30, b: 18, h: 18, f });
+      w.z.push({ t, x: 50 + i * 118, y: y + 46, s: 18, f: '#ffffff' });
+    });
+    const b = 0.56,
+      h = (b * py) / px,
+      weit = M.b / 2 + b / 2 + 0.03,
+      g = M.gier;
+    this.karte = this.schild(
+      b,
+      h,
+      w,
+      [
+        M.ort[0] + Math.cos(g) * weit,
+        Math.max(h / 2 + 0.3, M.ort[1] + M.h / 2 - h / 2),
+        M.ort[2] - Math.sin(g) * weit,
+      ],
+      g,
+      this.karte,
+    );
+    this.b.farbe(this.karte.id, 1, 1, 1, 1);
+  }
+  private gehRundgang(dt: number, e: Float32Array): void {
+    const R = this.rundgang,
+      vorher = R.raum,
+      k: V3 = [e[0]!, e[1]!, e[2]!],
+      q = [e[3]!, e[4]!, e[5]!, e[6]!];
+    if (!this.verbunden) return;
+    const t = R.bild(dt, k, q);
+    if (t.weg) this.sende({ typ: 'pfad', kopf: k });
+    if (t.foto) {
+      this.b.foto('rundgang');
+      const s = R.raum < 0 ? null : stand(R.plan!, R.F, R.zahl)[R.raum]!;
+      if (!this.hinweisBis || this.zeit > this.hinweisBis) {
+        this.zeigeHinweis(s ? `Foto, ${s.name}: ${s.hat} von ${s.soll}` : 'Foto');
+        this.hinweisBis = this.zeit + 1.5;
+      }
+    }
+    if (R.raum === vorher) return;
+    this.maleRahmen();
+    if (R.raum < 0 || this.begruesst.has(R.raum)) return;
+    this.begruesst.add(R.raum);
+    const s = stand(R.plan!, R.F, R.zahl)[R.raum]!,
+      fehlt = s.soll - s.hat;
+    if (fehlt > s.soll * 0.15)
+      this.sage(
+        `Wir sind hier: ${s.name}. Mir fehlen noch ${fehlt} von ${s.soll} Ansichten, schau dich ruhig um.`,
+      );
+  }
+  private berichte(): void {
+    const R = this.rundgang;
+    if (!R.plan) return;
+    const S = stand(R.plan, R.F, R.zahl);
+    this.sage(
+      `${R.raum < 0 ? 'Ich weiß noch nicht, wo wir sind.' : `Wir sind hier: ${S[R.raum]!.name}.`} ${S.map((s) => `${s.name} ${Math.round((100 * s.hat) / s.soll)} %`).join(', ')}.`,
+    );
+  }
+
   private messe(roh: V3): void {
     const e = this.einmessen!;
     e.punkte.push([roh[0], roh[2]]);
@@ -768,6 +1007,7 @@ export class Kern {
   }
   verbindung(an: boolean): void {
     this.verbunden = an;
+    this.stelleTiefe();
     if (an) this.sende({ typ: 'hallo', wer: 'kern' });
     this.maleBrett();
   }
@@ -789,6 +1029,19 @@ export class Kern {
         break;
       case 'sprich':
         this.sage(s('text'), m['ton'] as string | undefined);
+        break;
+      case 'rundgang':
+        this.stelleRundgang(m as unknown as RundgangStand);
+        break;
+      // Von der App: Der Nullpunkt der Brille hat sich verschoben.
+      case 'neuerRaum':
+        this.rundgang.neuerRaum();
+        this.sende({ typ: 'neuerLauf' });
+        this.stelleTiefe();
+        break;
+      case 'fotostand':
+        this.fotostand = Boolean(m['an']);
+        this.maleRahmen();
         break;
       case 'gehoert':
         this.zeigeHinweis(`Du: ${s('text')}`);
@@ -1007,6 +1260,7 @@ export class Kern {
       if (neu(1, 8)) this.messe(R.roh);
     } else this.zeige(R, neu(1, 8));
 
+    this.gehRundgang(dt, e);
     this.foto?.bild(dt, this.kopf);
     this.lebe();
     this.krabbe.bild(dt);
@@ -1043,6 +1297,7 @@ export class Kern {
   private laufe(dt: number, L: Hand, R: Hand, e: Float32Array): void {
     const l = Math.hypot(L.sx, L.sy);
     if (l > 0.15) {
+      this.gelaufen = true;
       const g = this.kopfGier(),
         v = 1.7 * dt,
         dx = (L.sx * Math.cos(g) + L.sy * Math.sin(g)) * v,
@@ -1054,6 +1309,7 @@ export class Kern {
     }
     if (Math.abs(R.sx) > 0.7 && Math.abs(this.vorher[1]![10]!) <= 0.7) {
       this.rig[3]! -= Math.sign(R.sx) * (Math.PI / 6);
+      this.gelaufen = true;
       const n = this.inWelt([e[0]!, e[1]!, e[2]!]);
       this.rig[0]! += this.kopf[0] - n[0];
       this.rig[2]! += this.kopf[2] - n[2];
@@ -1171,6 +1427,18 @@ export class Kern {
       ]);
   }
 }
+/** Rahmen b × h um den Ursprung, Blick nach +z, mit einem Kreuz: So bleibt die Wand dahinter sichtbar. */
+const rahmenNetz = (b: number, h: number): Netz => {
+  const n = new Netz(),
+    w = [1, 1, 1] as [number, number, number],
+    x = b / 2 - 0.05,
+    y = h / 2 - 0.05,
+    d = 0.025;
+  n.kiste(-x, y - d, 0, x, y, 0.004, w).kiste(-x, -y, 0, x, d - y, 0.004, w);
+  n.kiste(-x, d - y, 0, d - x, y - d, 0.004, w).kiste(x - d, d - y, 0, x, y - d, 0.004, w);
+  const l = Math.min(x, y) * 0.25;
+  return n.kiste(-l, -d / 2, 0, l, d / 2, 0.004, w).kiste(-d / 2, -l, 0, d / 2, l, 0.004, w);
+};
 /** Spiele dürfen als `api => { … }` oder nur als Rumpf kommen. */
 const code = (c: string): string =>
   /^\s*(\(?\s*api\s*\)?\s*=>|function)/.test(c)

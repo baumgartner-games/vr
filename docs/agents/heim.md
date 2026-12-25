@@ -15,6 +15,7 @@ realistisch haben“_
 src/heim/kern.ts   alles, was entscheidet (Wege, Menü, Spiele, Sprache, Einmessen)
         foto.ts    Foto-Welt: Shader, Licht, Belichtung, Räume, Türen
         krabbe.ts wohnung.ts formen.ts spiele.ts beispiel.ts
+        rundgang.ts  Ortung im Grundriss, was fehlt an Fotos, wann auslösen
    kein DOM, kein three.js, keine Zeitgeber, nur die Schnittstelle `Buehne`
         │                                   │
   web.ts + fotoWeb.ts (heim.html)     nativ.ts → kern.js in QuickJS
@@ -58,6 +59,30 @@ dem Hausrundgang. Ablauf und offene Punkte stehen dort in `STAND.md`.
 Spiegelungen: je Raum eine Würfelkarte, die App rechnet eine Seite je Bild.
 Lichtwechsel (Tag, Abend) rechnet sie neu.
 
+## Rundgang: fehlende Fotos beim Herumlaufen
+
+_„Statt Fotos zu machen will ich rumlaufen und die soll selbst erkennen in welchem Raum ich bin und dort dann
+fehlende Fotos selbst machen“_
+
+- **Wo bin ich?** Die App schickt grobe Tiefenbilder (`XR_META_environment_depth`, 64×64, 3 je Sekunde, nach der
+  Ortung alle 2 Sekunden) und den Weg. `Ortung` auf dem Mac legt Wandpunkte zwischen 1,5 und 2,2 m Höhe auf
+  `Zuhause-Daten/grundriss.json`. „Sicher“ heißt: klarer Vorsprung vor jeder anderen Stelle. Ein rechteckiger
+  Raum allein ist um 180° gedreht fast gleich, eindeutig wird er meist erst nach einer Tür. Hilfsweise ordnet
+  Claude bis zu sechs Fotos einem Raum zu.
+- **Was fehlt?** `flaechen` teilt Wände, Boden und Decke auf, `sieht` prüft Bildausschnitt, Abstand, Winkel und
+  Verdeckung. Ausgelöst wird bei ruhigem Kopf, wenn etwas Fehlendes im Bild ist. Vor der Ortung wird
+  gesammelt und später zugeordnet, denn jedes Foto trägt Kopflage und Linsendaten.
+- **Was bleibt?** `tools/heim/rundgang.mjs` legt alles in `Zuhause-Daten/raumfotos` ab. `bildpruefung.swift`
+  verwirft vorher auf dem Mac Bilder mit Menschen sowie dunkle und verwackelte.
+- **Anzeige:** Rahmen (orange fehlt, gelb zu wenig, blau in Arbeit), Grundriss neben dem Menü. Wer an einem Raum
+  arbeitet, schreibt `raumfotos/arbeit.json` (`{"raum":"bad","text":"Fliesen"}`) und löscht sie danach.
+- **Handy:** `/rundgang` (Adresse in `adressen.txt`), ohne Ortsmessung: Den Raum erkennt Claude an jedem Bild.
+- Die Tiefenwerte kommen auf der Quest als rohe 16-Bit-Zahlen aus dem Shader, nicht als 0 bis 1.
+
+Geprüft mit einer nachgestellten Brille in einer gescannten Testszene (`apartment_1` aus
+`ai-habitat/habitat_test_scenes`, CC BY-NC, nicht im Repository): nach der ersten Tür auf 6 bis 9 cm genau. Mit
+echter Brille auf dem Kopf noch offen, auch ob das Tiefenbild richtig herum steht.
+
 ## App bauen und starten
 
 `native/heim/build.sh install` (NDK und SDK wie bei `quest-client`). Beim ersten
@@ -96,4 +121,5 @@ Gemessen an **einer** Stelle im Wohnraum. Mit Kopfbewegung noch offen.
   Modell und Licht in Blender.
 - Mit aufgesetzter Brille prüfen: Controller, Sprechen, Durchsicht bei Licht,
   Einmessen, Fotos in Schränke, neue Spiele bauen.
+- Rundgang mit aufgesetzter Brille, danach Modell nach den Fotos nachziehen.
 - Änderungen erkennen, Anker, iPhone-App.

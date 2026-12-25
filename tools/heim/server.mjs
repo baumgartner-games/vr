@@ -20,6 +20,7 @@ import { basename, dirname, extname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { WebSocketServer } from 'ws';
+import { rundgang } from './rundgang.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const DATEN = process.env.HEIM_DATEN ?? join(homedir(), 'Documents/Zuhause-Daten');
@@ -38,7 +39,7 @@ for (const k of Object.keys(umgebung)) if (/^CLAUDE(CODE|_CODE)/.test(k)) delete
 // --- Bauen: Seite und Kern -------------------------------------------------------------
 let kern = { hash: '', code: '' };
 const bau = await esbuild.context({
-  entryPoints: { heim: join(REPO, 'src/heim/web.ts') }, bundle: true, format: 'esm', splitting: true, target: 'es2022', outdir: datei('bau'), minify: true, define: { 'import.meta.env.BASE_URL': '"/"', 'import.meta.env.DEV': 'false' },
+  entryPoints: { heim: join(REPO, 'src/heim/web.ts'), handy: join(REPO, 'src/heim/handy.ts') }, bundle: true, format: 'esm', splitting: true, target: 'es2022', outdir: datei('bau'), minify: true, define: { 'import.meta.env.BASE_URL': '"/"', 'import.meta.env.DEV': 'false' },
 });
 const bauKern = await esbuild.context({
   entryPoints: [join(REPO, 'src/heim/nativ.ts')], bundle: true, format: 'iife', target: 'es2020', write: false, minify: true,
@@ -67,11 +68,13 @@ function begruesse(g) {
   if (wohnung) g.sende({ typ: 'wohnung', wohnung });
   for (const s of spiele()) g.sende(s);
   for (const [sitzung, a] of aktiv) g.sende({ typ: 'taetig', sitzung, ort: a.ort, text: a.text });
+  rund?.begruesse(g);
 }
 async function nachricht(g, text) {
   let m;
   try { m = JSON.parse(text); } catch { return; }
   try {
+    if (await rund?.nachricht(g, m)) return;
     if (m.typ === 'hallo') begruesse(g);
     else if (m.typ === 'ort') wechsle(String(m.name));
     else if (m.typ === 'text') await frage(String(m.text).slice(0, 2000));
@@ -207,6 +210,9 @@ async function sehe(m) {
   await sprich(vorher && neu.length ? `Neu in ${x.name}: ${neu.slice(0, 4).join(', ')}.` : `Gemerkt. In ${x.name} sehe ich ${x.inhalt.slice(0, 5).join(', ') || 'nichts'}.`);
 }
 
+// Beim Herumlaufen fehlende Fotos machen (Quest) oder mit dem Handy durch die Räume gehen (/rundgang).
+const rund = await rundgang({ daten: DATEN, repo: REPO, esbuild, sagt, schaue });
+
 // --- Neue Spiele (nur nach Freigabe) ---------------------------------------------------------------
 const offen = new Map();
 function bitte(text, tu) { const id = randomBytes(4).toString('hex'); offen.set(id, tu); alle({ typ: 'freigabe', id, text }); }
@@ -243,6 +249,13 @@ function liefere(q, a) {
   // Zum Testen, nur auf diesem Mac und mit Schlüssel: eine Nachricht an alle Gäste.
   if (p === '/schicke' && q.method === 'POST' && this === H && passt(u.searchParams.get('k'))) { let t = ''; q.on('data', (d) => (t += d)); q.on('end', () => { try { const m = JSON.parse(t); if (m.typ === 'ort') wechsle(m.name); else alle(m); a.end(`${gaeste.size}\n`); } catch { a.writeHead(400); a.end(); } }); return undefined; }
   if (p === '/' || p === '/heim.html') { a.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' }); return void a.end(readFileSync(join(REPO, 'heim.html'), 'utf8').replace('/src/heim/web.ts', '/heim.js')); }
+  if (p === '/rundgang') { a.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' }); return void a.end(readFileSync(join(REPO, 'tools/heim/handy.html'))); }
+  if (p === '/rundgang/stand' || p === '/rundgang/foto') {
+    if (!rund || !passt(q.headers['x-schluessel'])) { a.writeHead(404); return void a.end(); }
+    const antworte = (x) => { a.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-store' }); a.end(JSON.stringify({ ...x, raeume: rund.raeume() })); };
+    if (p.endsWith('stand')) return void antworte({});
+    let t = ''; q.setEncoding('utf8'); q.on('data', (d) => { t += d; if (t.length > 8e6) q.destroy(); }); q.on('end', () => { Promise.resolve().then(() => rund.handy(JSON.parse(t))).then(antworte, (e) => { sagt('Handyfoto', e.message); a.writeHead(400); a.end(); }); }); return undefined;
+  }
   if (p.startsWith('/foto/')) {
     const f = datei(`foto/${basename(p)}`);
     if (!passt(u.searchParams.get('k')) || !existsSync(f)) { a.writeHead(404); return void a.end(); }
@@ -257,7 +270,7 @@ const S = https.createServer({ key: readFileSync(datei('tls.key')), cert: readFi
 for (const s of [S, H]) s.on('upgrade', (q, so, k) => {
   const u = new URL(q.url, 'http://x');
   if (u.pathname !== '/leitung' || !passt(u.searchParams.get('k'))) return so.destroy();
-  W.handleUpgrade(q, so, k, (w) => { const g = { app: false, sende: (m) => w.readyState === 1 && w.send(JSON.stringify(m)) }; gaeste.add(g); w.on('message', (t) => void nachricht(g, String(t))); w.on('close', () => gaeste.delete(g)); w.on('error', () => {}); });
+  W.handleUpgrade(q, so, k, (w) => { const g = { app: false, sende: (m) => w.readyState === 1 && w.send(JSON.stringify(m)) }; gaeste.add(g); w.on('message', (t) => void nachricht(g, String(t))); w.on('close', () => { gaeste.delete(g); rund?.weg(g); }); w.on('error', () => {}); });
 });
 S.listen(P_HTTPS); H.listen(P_HTTP, '127.0.0.1');
 // Die App: eine JSON-Zeile je Nachricht, die erste muss {typ:'app', k, kern} sein.
@@ -280,10 +293,11 @@ net.createServer((so) => {
       if (m.kern !== kern.hash) g.sende({ typ: 'kern', ...kern });
     }
   });
-  so.on('close', () => gaeste.delete(g)); so.on('error', () => {});
+  so.on('close', () => { gaeste.delete(g); rund?.weg(g); }); so.on('error', () => {});
 }).listen(P_APP);
 await bau.watch(); await bauKern.watch();
 if (!process.env.HEIM_LEISE) { starteOhr(); starteHirn(); }
 const ip = Object.values(networkInterfaces()).flat().find((i) => i?.family === 'IPv4' && !i.internal)?.address;
 writeFileSync(datei('adressen.txt'), `Brille/Handy: https://${ip}:${P_HTTPS}/#k=${SCHLUESSEL}\nDieser Mac:   http://localhost:${P_HTTP}/#k=${SCHLUESSEL}\nApp:          ${ip}:${P_APP}\n`, { mode: 0o600 });
+appendFileSync(datei('adressen.txt'), `Handy-Rundgang: https://${ip}:${P_HTTPS}/rundgang#k=${SCHLUESSEL}\n`);
 sagt(`bereit auf ${ip}, Adressen mit Schlüssel in ${datei('adressen.txt')}`);

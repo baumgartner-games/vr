@@ -127,7 +127,7 @@ static void mikrofon(bool an) {
 }
 
 // --- Kamera der Brille (Passthrough Camera API über Camera2) ----------------------------------------------
-static ACameraManager* km; static ACameraDevice* kd; static AImageReader* kr; static ACameraCaptureSession* ks; static std::string fotoWozu; static int fotoAb = 0; static float eing[37], rig[4]; static double fotoSeit;
+static ACameraManager* km; static ACameraDevice* kd; static AImageReader* kr; static ACameraCaptureSession* ks; static std::string fotoWozu; static int fotoAb = 0; static float eing[37], rig[4]; static double fotoSeit, fotoZuletzt; static std::string linse; struct Kopf { int64_t t; float p[7]; }; static std::deque<Kopf> koepfe;
 static void kameraZu() { if (ks) ACameraCaptureSession_close(ks); if (kd) ACameraDevice_close(kd); if (kr) AImageReader_delete(kr); ks = nullptr; kd = nullptr; kr = nullptr; }
 static void kNix(void*, ACameraDevice*) {} static void kFehl(void*, ACameraDevice*, int e) { LOG("Kamera Fehler %d", e); } static void sNix(void*, ACameraCaptureSession*) {}
 static bool kameraAuf() {
@@ -136,7 +136,14 @@ static bool kameraAuf() {
     ACameraMetadata* m; if (ACameraManager_getCameraCharacteristics(km, L->cameraIds[i], &m) != ACAMERA_OK) continue; ACameraMetadata_const_entry q{}, o{};
     // Metas Herstellerfelder: com.meta.extra_metadata.camera_source (0 = Durchsicht) und .position (0 = links).
     bool hq = ACameraMetadata_getConstEntry(m, 0x80004d00, &q) == ACAMERA_OK && q.count; ACameraMetadata_getConstEntry(m, 0x80004d01, &o);
-    LOG("Kamera %s Quelle %d Lage %d", L->cameraIds[i], hq ? q.data.u8[0] : -1, o.count ? o.data.u8[0] : -1); if (hq && q.data.u8[0] == 0 && id.empty()) id = L->cameraIds[i]; ACameraMetadata_free(m);
+    LOG("Kamera %s Quelle %d Lage %d", L->cameraIds[i], hq ? q.data.u8[0] : -1, o.count ? o.data.u8[0] : -1);
+    if (hq && q.data.u8[0] == 0 && id.empty()) {
+      // Brennweite und Sitz der Linse gehen mit, damit der Mac jedes Bild genau in die Wohnung legen kann.
+      id = L->cameraIds[i]; linse = ""; struct { const char* n; uint32_t t; } M_[]{{"innen", ACAMERA_LENS_INTRINSIC_CALIBRATION}, {"ort", ACAMERA_LENS_POSE_TRANSLATION}, {"dreh", ACAMERA_LENS_POSE_ROTATION}, {"verzerrung", ACAMERA_LENS_DISTORTION}};
+      for (auto& x : M_) { ACameraMetadata_const_entry e{}; if (ACameraMetadata_getConstEntry(m, x.t, &e) != ACAMERA_OK || e.type != ACAMERA_TYPE_FLOAT) continue; linse += std::string(linse.empty() ? "" : ",") + "\"" + x.n + "\":["; for (uint32_t k = 0; k < e.count; k++) linse += (k ? "," : "") + std::to_string(e.data.f[k]); linse += "]"; }
+      ACameraMetadata_const_entry e{}; if (ACameraMetadata_getConstEntry(m, ACAMERA_SENSOR_INFO_PRE_CORRECTION_ACTIVE_ARRAY_SIZE, &e) == ACAMERA_OK && e.count == 4) linse += std::string(linse.empty() ? "" : ",") + "\"feld\":[" + std::to_string(e.data.i32[2]) + "," + std::to_string(e.data.i32[3]) + "]"; LOG("Linse %s", linse.c_str());
+    }
+    ACameraMetadata_free(m);
   }
   ACameraManager_deleteCameraIdList(L); if (id.empty()) return false;
   static ACameraDevice_StateCallbacks dc{nullptr, kNix, kFehl}; static ACameraCaptureSession_stateCallbacks sc{nullptr, sNix, sNix, sNix};
@@ -148,16 +155,23 @@ static bool kameraAuf() {
 }
 static void foto(const std::string& w) {
   if (!darf(A, "horizonos.permission.HEADSET_CAMERA")) { frage(A, {"horizonos.permission.HEADSET_CAMERA", "android.permission.CAMERA"}); LOG("Kamera: Erlaubnis angefragt"); return; }
-  fotoWozu = w; fotoAb = 12; fotoSeit = jetzt(); if (!kd && !kameraAuf()) { kameraZu(); fotoAb = 0; }
+  fotoWozu = w; fotoSeit = jetzt(); fotoAb = kd ? 1 : 12; if (!kd && !kameraAuf()) { kameraZu(); fotoAb = 0; }
 }
 static void fotoBild() {
-  if (!fotoAb || !kr) return; if (jetzt() - fotoSeit > 6) { LOG("Kamera liefert nichts"); fotoAb = 0; kameraZu(); return; }
+  // Beim Rundgang folgt oft gleich das nächste Bild, darum bleibt die Kamera kurz offen und bekommt ihre Bilder abgenommen.
+  if (!kr) return; if (!fotoAb) { if (jetzt() - fotoZuletzt > (fotoWozu == "rundgang" ? 15 : 0)) kameraZu(); else { AImage* i = nullptr; if (AImageReader_acquireLatestImage(kr, &i) == AMEDIA_OK && i) AImage_delete(i); } return; }
+  if (jetzt() - fotoSeit > 6) { LOG("Kamera liefert nichts"); fotoAb = 0; kameraZu(); return; }
   AImage* i = nullptr; if (AImageReader_acquireLatestImage(kr, &i) != AMEDIA_OK || !i) return;
   if (--fotoAb) { AImage_delete(i); return; }  // die ersten Bilder sind noch falsch belichtet
   int w, h, ys, us, up; uint8_t *y, *u, *v; int yl, ul, vl; AImage_getWidth(i, &w); AImage_getHeight(i, &h); AImage_getPlaneRowStride(i, 0, &ys); AImage_getPlaneRowStride(i, 1, &us); AImage_getPlanePixelStride(i, 1, &up); AImage_getPlaneData(i, 0, &y, &yl); AImage_getPlaneData(i, 1, &u, &ul); AImage_getPlaneData(i, 2, &v, &vl);
   std::vector<uint8_t> n(w * h * 3 / 2); for (int r = 0; r < h; r++) memcpy(&n[r * w], y + r * ys, w); for (int r = 0; r < h / 2; r++) for (int c = 0; c < w / 2; c++) { n[w * h + r * w + c * 2] = v[r * us + c * up]; n[w * h + r * w + c * 2 + 1] = u[r * us + c * up]; }
-  AImage_delete(i); kameraZu(); auto j = jpeg(A, n, w, h); LOG("Foto %dx%d, %zu KB", w, h, j.size() >> 10);
-  std::string s = "{\"typ\":\"bild\",\"wozu\":\"" + fotoWozu + "\",\"kopf\":["; for (int k = 0; k < 7; k++) s += (k ? "," : "") + std::to_string(eing[k]); s += "],\"rig\":["; for (int k = 0; k < 4; k++) s += (k ? "," : "") + std::to_string(rig[k]); sende(s + "],\"jpeg\":\"" + b64(j.data(), j.size()) + "\"}");
+  int64_t zeit = 0; AImage_getTimestamp(i, &zeit); AImage_delete(i); fotoZuletzt = jetzt();
+  // Die Kopflage zum Zeitpunkt der Aufnahme. Je nach Kamera zählt die Uhr mit oder ohne Schlafzeiten.
+  { timespec b, m; clock_gettime(CLOCK_BOOTTIME, &b); clock_gettime(CLOCK_MONOTONIC, &m); int64_t bo = b.tv_sec * 1000000000ll + b.tv_nsec, mo = m.tv_sec * 1000000000ll + m.tv_nsec; if (llabs(bo - zeit) < llabs(mo - zeit)) zeit -= bo - mo; }
+  float lage[7]; memcpy(lage, eing, 28); int64_t ab = INT64_MAX; for (auto& k : koepfe) if (llabs(k.t - zeit) < ab) { ab = llabs(k.t - zeit); memcpy(lage, k.p, 28); }
+  // Das Packen dauert zu lange für ein Bild der Brille, es läuft nebenher.
+  std::thread([n = std::move(n), w, h, wozu = fotoWozu, L = std::vector<float>(lage, lage + 7), R = std::vector<float>(rig, rig + 4), ab] { auto j = jpeg(A, n, w, h); LOG("Foto %dx%d, %zu KB, Lage auf %.0f ms", w, h, j.size() >> 10, ab / 1e6);
+  std::string s = "{\"typ\":\"bild\",\"wozu\":\"" + wozu + "\",\"b\":" + std::to_string(w) + ",\"h\":" + std::to_string(h) + ",\"linse\":{" + linse + "},\"kopf\":["; for (int k = 0; k < 7; k++) s += (k ? "," : "") + std::to_string(L[k]); s += "],\"rig\":["; for (int k = 0; k < 4; k++) s += (k ? "," : "") + std::to_string(R[k]); sende(s + "],\"jpeg\":\"" + b64(j.data(), j.size()) + "\"}"); A->activity->vm->DetachCurrentThread(); }).detach();
 }
 
 // --- Zeichnen -------------------------------------------------------------------------------------------
@@ -277,6 +291,7 @@ F(jSende) { sende(text(a[0])); return JS_UNDEFINED; }
 static XrPassthroughFB pt = XR_NULL_HANDLE; static XrPassthroughLayerFB ptl = XR_NULL_HANDLE; static void durchsichtAn(bool);
 F(jDurch) { durchsichtAn(JS_ToBool(cx, a[0]) > 0); return JS_UNDEFINED; }
 F(jMikro) { mikrofon(JS_ToBool(cx, a[0]) > 0); return JS_UNDEFINED; }
+static float tiefeHz = 0; F(jTiefe) { tiefeHz = zahl(a[0]); return JS_UNDEFINED; }
 F(jFoto) { foto(text(a[0])); return JS_UNDEFINED; }
 F(jTon) { size_t n; const char* s = JS_ToCStringLen(cx, &n, a[0]); if (s) ton(s, n, zahl(a[1]), zahl(a[2]), zahl(a[3])); JS_FreeCString(cx, s); return JS_UNDEFINED; }
 F(jOeffne) { oeffne(A, text(a[0])); return JS_UNDEFINED; }
@@ -309,7 +324,7 @@ F(jLog) { LOG("Kern: %s", c ? text(a[0]).c_str() : ""); return JS_UNDEFINED; }
 static void kernWeg() { if (!rt) return; fotoWeg(); for (JSValue v : {heim, fBild, fNachricht, fVerbindung, eingabe}) JS_FreeValue(cx, v); JS_FreeContext(cx); JS_FreeRuntime(rt); rt = nullptr; for (auto& [i, d] : dinge) if (d.tex) glDeleteTextures(1, &d.tex); dinge.clear(); for (auto& [i, n] : netze) { glDeleteVertexArrays(1, &n.vao); glDeleteBuffers(1, &n.vb); glDeleteBuffers(1, &n.ib); } netze.clear(); }
 static bool kernAn(const std::string& code) {
   kernWeg(); double t0 = jetzt(); rt = JS_NewRuntime(); JS_SetMaxStackSize(rt, 400000); JS_SetMemoryLimit(rt, 256 << 20); cx = JS_NewContext(rt); JSValue g = JS_GetGlobalObject(cx), b = JS_NewObject(cx);
-  struct { const char* n; JSCFunction* f; int l; } L[]{{"netz", jNetz, 3}, {"knoten", jKnoten, 2}, {"schild", jSchild, 4}, {"matrix", jMatrix, 2}, {"farbe", jFarbe, 5}, {"weg", jWeg, 1}, {"sende", jSende, 1}, {"durchsicht", jDurch, 1}, {"mikrofon", jMikro, 1}, {"foto", jFoto, 1}, {"ton", jTon, 4}, {"oeffne", jOeffne, 1}, {"fotoLade", jFotoLade, 3}, {"fotoWerte", jFotoWerte, 1}, {"fotoTeil", jFotoTeil, 3}, {"fotoLeucht", jFotoLeucht, 4}, {"fotoSonden", jFotoSonden, 0}, {"log", jLog, 1}};
+  struct { const char* n; JSCFunction* f; int l; } L[]{{"netz", jNetz, 3}, {"knoten", jKnoten, 2}, {"schild", jSchild, 4}, {"matrix", jMatrix, 2}, {"farbe", jFarbe, 5}, {"weg", jWeg, 1}, {"sende", jSende, 1}, {"durchsicht", jDurch, 1}, {"mikrofon", jMikro, 1}, {"tiefe", jTiefe, 1}, {"foto", jFoto, 1}, {"ton", jTon, 4}, {"oeffne", jOeffne, 1}, {"fotoLade", jFotoLade, 3}, {"fotoWerte", jFotoWerte, 1}, {"fotoTeil", jFotoTeil, 3}, {"fotoLeucht", jFotoLeucht, 4}, {"fotoSonden", jFotoSonden, 0}, {"log", jLog, 1}};
   for (auto& f : L) JS_SetPropertyStr(cx, b, f.n, JS_NewCFunction(cx, f.f, f.n, f.l));
   JS_SetPropertyStr(cx, g, "buehne", b); JSValue r = JS_Eval(cx, code.c_str(), code.size(), "kern.js", JS_EVAL_TYPE_GLOBAL); bool ok = !schief(r, "Start"); JS_FreeValue(cx, r); heim = holen(g, "heim"); fBild = fNachricht = fVerbindung = eingabe = JS_UNDEFINED;
   if (ok && JS_IsObject(heim)) { fBild = holen(heim, "bild"); fNachricht = holen(heim, "nachricht"); fVerbindung = holen(heim, "verbindung"); JSValue n = JS_NewInt32(cx, 37); eingabe = JS_NewTypedArray(cx, 1, &n, JS_TYPED_ARRAY_FLOAT32); } else ok = false;
@@ -323,7 +338,7 @@ static void kernNeu(const std::string& zeile) {
 }
 
 // --- OpenXR ------------------------------------------------------------------------------------------------
-static EGLDisplay ed; static EGLConfig ec; static EGLContext ek; static XrInstance in; static XrSystemId sy; static XrSession se; static XrSpace welt, zielR[2]; static XrActionSet as; static XrPath hd[2]; static XrAction aZiel, aAb, aGr, aSt, aA, aB, aSk; static bool laeuft = false, hatPt = false, hatMs; static XrSwapchain kette; static std::vector<GLuint> fbo; static int W, H; static float hz_ = 90;
+static EGLDisplay ed; static EGLConfig ec; static EGLContext ek; static XrInstance in; static XrSystemId sy; static XrSession se; static XrSpace welt, zielR[2]; static XrActionSet as; static XrPath hd[2]; static XrAction aZiel, aAb, aGr, aSt, aA, aB, aSk; static bool laeuft = false, hatPt = false, hatTiefe = false, hatMs; static XrSwapchain kette; static std::vector<GLuint> fbo; static int W, H; static float hz_ = 90;
 template <class T> static T xf(const char* n) { T f = nullptr; xrGetInstanceProcAddr(in, n, (PFN_xrVoidFunction*)&f); return f; }
 static void durchsichtAn(bool an) {
   if (!hatPt) { LOG("keine Durchsicht"); return; } durchsicht = an;
@@ -335,7 +350,7 @@ static bool initXr() {
   ed = eglGetDisplay(EGL_DEFAULT_DISPLAY); eglInitialize(ed, nullptr, nullptr); const EGLint at[]{EGL_RED_SIZE, 8, EGL_GREEN_SIZE, 8, EGL_BLUE_SIZE, 8, EGL_ALPHA_SIZE, 8, EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT_KHR, EGL_SURFACE_TYPE, EGL_PBUFFER_BIT, EGL_NONE}, ca[]{EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE}, pa[]{EGL_WIDTH, 16, EGL_HEIGHT, 16, EGL_NONE}; EGLint n; eglChooseConfig(ed, at, &ec, 1, &n); ek = eglCreateContext(ed, ec, EGL_NO_CONTEXT, ca); EGLSurface s = eglCreatePbufferSurface(ed, ec, pa); eglMakeCurrent(ed, s, s, ek);
   PFN_xrInitializeLoaderKHR il; xrGetInstanceProcAddr(XR_NULL_HANDLE, "xrInitializeLoaderKHR", (PFN_xrVoidFunction*)&il); XrLoaderInitInfoAndroidKHR li{XR_TYPE_LOADER_INIT_INFO_ANDROID_KHR}; li.applicationVM = A->activity->vm; li.applicationContext = A->activity->clazz; il((XrLoaderInitInfoBaseHeaderKHR*)&li);
   uint32_t k = 0; xrEnumerateInstanceExtensionProperties(nullptr, 0, &k, nullptr); std::vector<XrExtensionProperties> E(k, {XR_TYPE_EXTENSION_PROPERTIES}); xrEnumerateInstanceExtensionProperties(nullptr, k, &k, E.data()); auto hat = [&](const char* q) { for (auto& e : E) if (!strcmp(e.extensionName, q)) return true; return false; };
-  std::vector<const char*> w{XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME, XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME}; bool lf = hat(XR_EXT_LOCAL_FLOOR_EXTENSION_NAME), rr = hat(XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME); hatPt = hat(XR_FB_PASSTHROUGH_EXTENSION_NAME); if (lf) w.push_back(XR_EXT_LOCAL_FLOOR_EXTENSION_NAME); if (rr) w.push_back(XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME); if (hatPt) w.push_back(XR_FB_PASSTHROUGH_EXTENSION_NAME);
+  std::vector<const char*> w{XR_KHR_ANDROID_CREATE_INSTANCE_EXTENSION_NAME, XR_KHR_OPENGL_ES_ENABLE_EXTENSION_NAME}; bool lf = hat(XR_EXT_LOCAL_FLOOR_EXTENSION_NAME), rr = hat(XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME); hatPt = hat(XR_FB_PASSTHROUGH_EXTENSION_NAME); if (lf) w.push_back(XR_EXT_LOCAL_FLOOR_EXTENSION_NAME); if (rr) w.push_back(XR_FB_DISPLAY_REFRESH_RATE_EXTENSION_NAME); if (hatPt) w.push_back(XR_FB_PASSTHROUGH_EXTENSION_NAME); hatTiefe = hatPt && hat(XR_META_ENVIRONMENT_DEPTH_EXTENSION_NAME); if (hatTiefe) w.push_back(XR_META_ENVIRONMENT_DEPTH_EXTENSION_NAME);
   // Am Rand des Sichtfelds reicht weniger Auflösung (die Linse verwischt dort ohnehin).
   bool fov = hat(XR_FB_FOVEATION_EXTENSION_NAME) && hat(XR_FB_FOVEATION_CONFIGURATION_EXTENSION_NAME) && hat(XR_FB_SWAPCHAIN_UPDATE_STATE_EXTENSION_NAME) && intentText(A, "fov") != "0"; if (fov) for (auto q : {XR_FB_FOVEATION_EXTENSION_NAME, XR_FB_FOVEATION_CONFIGURATION_EXTENSION_NAME, XR_FB_SWAPCHAIN_UPDATE_STATE_EXTENSION_NAME}) w.push_back(q);
   XrInstanceCreateInfoAndroidKHR ai{XR_TYPE_INSTANCE_CREATE_INFO_ANDROID_KHR}; ai.applicationVM = A->activity->vm; ai.applicationActivity = A->activity->clazz; XrInstanceCreateInfo ci{XR_TYPE_INSTANCE_CREATE_INFO}; ci.next = &ai; strcpy(ci.applicationInfo.applicationName, "Zuhause"); ci.applicationInfo.apiVersion = XR_MAKE_VERSION(1, 0, 34); ci.enabledExtensionCount = w.size(); ci.enabledExtensionNames = w.data(); XrResult r = xrCreateInstance(&ci, &in); if (XR_FAILED(r)) { LOG("Instanz %d", r); return false; }
@@ -358,6 +373,39 @@ static bool initXr() {
   for (uint32_t i = 0; i < k; i++) { glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo[i]); if (hatMs) { fbMsMv(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, B[i].image, 0, 4, 0, 2); fbMsMv(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, tz, 0, 4, 0, 2); } else { fbMv(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, B[i].image, 0, 0, 2); fbMv(GL_DRAW_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, tz, 0, 0, 2); } GLenum q = glCheckFramebufferStatus(GL_DRAW_FRAMEBUFFER); if (q != GL_FRAMEBUFFER_COMPLETE) LOG("Bildspeicher %x", q); }
   LOG("%dx%d je Auge, 4x MSAA %d, sRGB aus %d, Durchsicht %d, %s", W, H, hatMs, sr, hatPt, glGetString(GL_RENDERER)); return true;
 }
+// --- Tiefensensor: ein grobes Raster je Messung, daraus erkennt der Mac an den Wänden, in welchem Raum wir sind ------
+static struct { XrEnvironmentDepthProviderMETA quelle = XR_NULL_HANDLE; XrEnvironmentDepthSwapchainMETA kette = XR_NULL_HANDLE; std::vector<GLuint> bild; GLuint p = 0, fb = 0, ziel = 0, pbo = 0; GLsync warte = nullptr; double letzte = 0; bool an = false, kaputt = false; float n, f; XrFovf fov; XrPosef pose; Kopf kopf; } T;
+static const int TN = 64;
+static bool tiefeAuf() {
+  if (!darf(A, "com.oculus.permission.USE_SCENE")) { static bool einmal = false; if (!einmal) { einmal = true; frage(A, {"com.oculus.permission.USE_SCENE", "horizonos.permission.HEADSET_CAMERA", "android.permission.CAMERA"}); } return false; }
+  XrEnvironmentDepthProviderCreateInfoMETA c{XR_TYPE_ENVIRONMENT_DEPTH_PROVIDER_CREATE_INFO_META}; XrResult r = xf<PFN_xrCreateEnvironmentDepthProviderMETA>("xrCreateEnvironmentDepthProviderMETA")(se, &c, &T.quelle); if (XR_FAILED(r)) { LOG("Tiefe: %d", r); T.kaputt = true; return false; }
+  XrEnvironmentDepthSwapchainCreateInfoMETA k{XR_TYPE_ENVIRONMENT_DEPTH_SWAPCHAIN_CREATE_INFO_META}; r = xf<PFN_xrCreateEnvironmentDepthSwapchainMETA>("xrCreateEnvironmentDepthSwapchainMETA")(T.quelle, &k, &T.kette); if (XR_FAILED(r)) { LOG("Tiefenkette: %d", r); T.kaputt = true; return false; }
+  auto e = xf<PFN_xrEnumerateEnvironmentDepthSwapchainImagesMETA>("xrEnumerateEnvironmentDepthSwapchainImagesMETA"); uint32_t n = 0; e(T.kette, 0, &n, nullptr); std::vector<XrSwapchainImageOpenGLESKHR> B(n, {XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR}); e(T.kette, n, &n, (XrSwapchainImageBaseHeader*)B.data()); for (auto& b : B) T.bild.push_back(b.image);
+  T.p = baue("#version 320 es\nvoid main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.);}", "#version 320 es\nprecision highp float;precision highp sampler2DArray;uniform sampler2DArray d;out uvec4 o;void main(){vec2 u=gl_FragCoord.xy/64.;o=uvec4(floatBitsToUint(texture(d,vec3(u,0.)).r),0u,0u,0u);}");
+  glGenTextures(1, &T.ziel); glBindTexture(GL_TEXTURE_2D, T.ziel); glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA32UI, TN, TN); glGenFramebuffers(1, &T.fb); glBindFramebuffer(GL_FRAMEBUFFER, T.fb); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, T.ziel, 0); glGenBuffers(1, &T.pbo); glBindBuffer(GL_PIXEL_PACK_BUFFER, T.pbo); glBufferData(GL_PIXEL_PACK_BUFFER, TN * TN * 16, nullptr, GL_STREAM_READ); glBindBuffer(GL_PIXEL_PACK_BUFFER, 0); glBindFramebuffer(GL_FRAMEBUFFER, 0); LOG("Tiefensensor bereit, %u Bilder", n); return true;
+}
+static void tiefe(XrTime zeit) {
+  if (T.warte) {  // Ergebnis der letzten Messung abholen, ohne auf die Grafik zu warten
+    if (glClientWaitSync(T.warte, 0, 0) == GL_TIMEOUT_EXPIRED) return; glDeleteSync(T.warte); T.warte = nullptr; glBindBuffer(GL_PIXEL_PACK_BUFFER, T.pbo); auto* q = (const uint32_t*)glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, TN * TN * 16, GL_MAP_READ_BIT); std::string s; int zahl = 0; float tief[2]{9, -9};
+    if (q) for (int j = 0; j < TN; j++) for (int i = 0; i < TN; i++) {
+      float d; uint32_t roh = q[(j * TN + i) * 4]; if (roh < 65536) d = roh / 65535.f; else memcpy(&d, &roh, 4);  // Die Quest reicht die 16 Bit roh durch
+      tief[0] = std::min(tief[0], d); tief[1] = std::max(tief[1], d); float ndc = d * 2 - 1, z = std::isinf(T.f) || T.f < T.n ? 2 * T.n / (1 - ndc) : 2 * T.f * T.n / (T.f + T.n - ndc * (T.f - T.n)); if (!(z > .3f && z < 7)) continue;
+      float u = (i + .5f) / TN, v = (j + .5f) / TN, l = tanf(T.fov.angleLeft), r = tanf(T.fov.angleRight), o = tanf(T.fov.angleUp), b = tanf(T.fov.angleDown), x = (l + (r - l) * u) * z, y = (b + (o - b) * v) * z, zz = -z; auto& Q = T.pose.orientation;
+      float tx = 2 * (Q.y * zz - Q.z * y), ty = 2 * (Q.z * x - Q.x * zz), tz = 2 * (Q.x * y - Q.y * x); float w[3]{x + Q.w * tx + Q.y * tz - Q.z * ty + T.pose.position.x, y + Q.w * ty + Q.z * tx - Q.x * tz + T.pose.position.y, zz + Q.w * tz + Q.x * ty - Q.y * tx + T.pose.position.z};
+      char t[48]; snprintf(t, sizeof t, "%s%d,%d,%d", s.empty() ? "" : ",", int(lroundf(w[0] * 100)), int(lroundf(w[1] * 100)), int(lroundf(w[2] * 100))); s += t; zahl++;
+    }
+    if (q) glUnmapBuffer(GL_PIXEL_PACK_BUFFER); glBindBuffer(GL_PIXEL_PACK_BUFFER, 0); static int nr = 0; if (nr++ % 20 == 0) LOG("Tiefe: %d Punkte, roh %.4f bis %.4f, nah %.2f fern %.2f, Winkel %.2f %.2f %.2f %.2f", zahl, tief[0], tief[1], T.n, T.f, T.fov.angleLeft, T.fov.angleRight, T.fov.angleDown, T.fov.angleUp);
+    if (zahl > 40) { std::string k; for (int i = 0; i < 7; i++) k += (i ? "," : "") + std::to_string(T.kopf.p[i]); sende("{\"typ\":\"tiefe\",\"kopf\":[" + k + "],\"p\":[" + s + "]}"); } return;
+  }
+  if (!hatTiefe || T.kaputt) return; bool soll = tiefeHz > 0;
+  if (soll && !T.quelle && !tiefeAuf()) return;
+  if (soll != T.an) { XrResult r = soll ? xf<PFN_xrStartEnvironmentDepthProviderMETA>("xrStartEnvironmentDepthProviderMETA")(T.quelle) : xf<PFN_xrStopEnvironmentDepthProviderMETA>("xrStopEnvironmentDepthProviderMETA")(T.quelle); LOG("Tiefe %s: %d", soll ? "an" : "aus", r); T.an = soll; }
+  if (!soll || jetzt() - T.letzte < 1 / tiefeHz) return; T.letzte = jetzt();
+  XrEnvironmentDepthImageAcquireInfoMETA ai{XR_TYPE_ENVIRONMENT_DEPTH_IMAGE_ACQUIRE_INFO_META}; ai.space = welt; ai.displayTime = zeit; XrEnvironmentDepthImageMETA im{XR_TYPE_ENVIRONMENT_DEPTH_IMAGE_META}; for (auto& v : im.views) v.type = XR_TYPE_ENVIRONMENT_DEPTH_IMAGE_VIEW_META; static auto hol = xf<PFN_xrAcquireEnvironmentDepthImageMETA>("xrAcquireEnvironmentDepthImageMETA"); XrResult r = hol(T.quelle, &ai, &im); if (r != XR_SUCCESS) { static int z = 0; if (z++ % 30 == 0) LOG("Tiefenbild: %d", r); return; }
+  T.n = im.nearZ; T.f = im.farZ; T.fov = im.views[0].fov; T.pose = im.views[0].pose; if (!koepfe.empty()) T.kopf = koepfe.back();
+  glBindFramebuffer(GL_FRAMEBUFFER, T.fb); glViewport(0, 0, TN, TN); glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glDisable(GL_CULL_FACE); glColorMask(1, 1, 1, 1); glUseProgram(T.p); glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D_ARRAY, T.bild[im.swapchainIndex]); glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MIN_FILTER, GL_NEAREST); glTexParameteri(GL_TEXTURE_2D_ARRAY, GL_TEXTURE_MAG_FILTER, GL_NEAREST); glBindVertexArray(leer); glDrawArrays(GL_TRIANGLES, 0, 3);
+  glBindBuffer(GL_PIXEL_PACK_BUFFER, T.pbo); glReadPixels(0, 0, TN, TN, GL_RGBA_INTEGER, GL_UNSIGNED_INT, nullptr); glBindBuffer(GL_PIXEL_PACK_BUFFER, 0); T.warte = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0); glBindTexture(GL_TEXTURE_2D_ARRAY, 0); glBindVertexArray(0); glEnable(GL_DEPTH_TEST); glEnable(GL_CULL_FACE); glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
 static void eingaben(XrTime t) {
   XrActiveActionSet aa{as, XR_NULL_PATH}; XrActionsSyncInfo sy_{XR_TYPE_ACTIONS_SYNC_INFO}; sy_.countActiveActionSets = 1; sy_.activeActionSets = &aa; xrSyncActions(se, &sy_);
   for (int i = 0; i < 2; i++) {
@@ -373,11 +421,11 @@ static void bild() {
   for (auto& z : N) if (z.compare(0, 14, "{\"typ\":\"kern\",") == 0) { kernNeu(z); war = false; } else ruf(fNachricht, JS_NewStringLen(cx, z.data(), z.size()), "Nachricht");
   if (leitung != war) { war = leitung; ruf(fVerbindung, JS_NewBool(cx, war), "Verbindung"); }
   XrViewLocateInfo vl{XR_TYPE_VIEW_LOCATE_INFO}; vl.viewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO; vl.displayTime = fs.predictedDisplayTime; vl.space = welt; XrViewState vs{XR_TYPE_VIEW_STATE}; XrView v[2]{{XR_TYPE_VIEW}, {XR_TYPE_VIEW}}; uint32_t n; xrLocateViews(se, &vl, &vs, 2, &n, v);
-  auto &p = v[0].pose.position, &q = v[1].pose.position; auto& o = v[0].pose.orientation; float k[]{(p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2, o.x, o.y, o.z, o.w}; if (hypotf(hypotf(o.x, o.y), hypotf(o.z, o.w)) < .5f) k[6] = 1; memcpy(eing, k, 28); eingaben(fs.predictedDisplayTime);
+  auto &p = v[0].pose.position, &q = v[1].pose.position; auto& o = v[0].pose.orientation; float k[]{(p.x + q.x) / 2, (p.y + q.y) / 2, (p.z + q.z) / 2, o.x, o.y, o.z, o.w}; if (hypotf(hypotf(o.x, o.y), hypotf(o.z, o.w)) < .5f) k[6] = 1; memcpy(eing, k, 28); { Kopf q{fs.predictedDisplayTime, {}}; memcpy(q.p, k, 28); koepfe.push_back(q); if (koepfe.size() > 90) koepfe.pop_front(); } eingaben(fs.predictedDisplayTime);
   size_t fl; if (uint8_t* e = feld(eingabe, &fl)) memcpy(e, eing, sizeof eing); JSValue a[2]{JS_NewFloat64(cx, t0 - zuletzt), eingabe}; zuletzt = t0; JSValue r = JS_Call(cx, fBild, heim, 2, a); if (!schief(r, "Bild")) { uint8_t* g = feld(r, &fl); if (g && fl >= 16) memcpy(rig, g, 16); } JS_FreeValue(cx, r); JSContext* jc; while (JS_ExecutePendingJob(rt, &jc) > 0) {}
   { std::lock_guard<std::mutex> l(tm_); float C = cosf(rig[3]), S = sinf(rig[3]); ohr[0] = k[0] * C + k[2] * S + rig[0]; ohr[1] = k[1] + rig[1]; ohr[2] = -k[0] * S + k[2] * C + rig[2]; float rx = 1 - 2 * (k[4] * k[4] + k[5] * k[5]), ry = 2 * (k[3] * k[4] + k[5] * k[6]), rz = 2 * (k[3] * k[5] - k[4] * k[6]); ohrR[0] = rx * C + rz * S; ohrR[1] = ry; ohrR[2] = -rx * S + rz * C; }
   if (dateiStand == 2) { dateiStand = 0; fotoLaden(); } else if (dateiStand == -1) { dateiStand = 0; LOG("Foto-Welt nicht zu holen"); }
-  fotoBild(); fotoSonde(); double t1 = jetzt(); std::vector<XrCompositionLayerBaseHeader*> L; XrCompositionLayerPassthroughFB pl{XR_TYPE_COMPOSITION_LAYER_PASSTHROUGH_FB}; XrCompositionLayerProjection pr{XR_TYPE_COMPOSITION_LAYER_PROJECTION}; XrCompositionLayerProjectionView pv[2]{{XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}, {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}};
+  fotoBild(); fotoSonde(); tiefe(fs.predictedDisplayTime); double t1 = jetzt(); std::vector<XrCompositionLayerBaseHeader*> L; XrCompositionLayerPassthroughFB pl{XR_TYPE_COMPOSITION_LAYER_PASSTHROUGH_FB}; XrCompositionLayerProjection pr{XR_TYPE_COMPOSITION_LAYER_PROJECTION}; XrCompositionLayerProjectionView pv[2]{{XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}, {XR_TYPE_COMPOSITION_LAYER_PROJECTION_VIEW}};
   if (fs.shouldRender && (vs.viewStateFlags & XR_VIEW_STATE_ORIENTATION_VALID_BIT)) {
     uint32_t i; xrAcquireSwapchainImage(kette, nullptr, &i); XrSwapchainImageWaitInfo wi{XR_TYPE_SWAPCHAIN_IMAGE_WAIT_INFO}; wi.timeout = XR_INFINITE_DURATION; xrWaitSwapchainImage(kette, &wi); float vp[32]; for (int e = 0; e < 2; e++) { blick(vp + e * 16, v[e].pose, v[e].fov); pv[e].pose = v[e].pose; pv[e].fov = v[e].fov; pv[e].subImage = {kette, {{0, 0}, {W, H}}, uint32_t(e)}; }
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo[i]); glViewport(0, 0, W, H); glDisable(GL_SCISSOR_TEST); zeichne(vp); GLenum weg = GL_DEPTH_ATTACHMENT; glInvalidateFramebuffer(GL_DRAW_FRAMEBUFFER, 1, &weg); glFlush(); xrReleaseSwapchainImage(kette, nullptr);
@@ -392,6 +440,7 @@ static void ereignisse() {
     if (e.type == XR_TYPE_EVENT_DATA_SESSION_STATE_CHANGED) { auto s = ((XrEventDataSessionStateChanged*)&e)->state; LOG("Sitzung %d", s);
       if (s == XR_SESSION_STATE_READY) { XrSessionBeginInfo b{XR_TYPE_SESSION_BEGIN_INFO}; b.primaryViewConfigurationType = XR_VIEW_CONFIGURATION_TYPE_PRIMARY_STEREO; CHECK(xrBeginSession(se, &b)); laeuft = true; if (auto f = xf<PFN_xrRequestDisplayRefreshRateFB>("xrRequestDisplayRefreshRateFB")) CHECK(f(se, hz_)); }
       else if (s == XR_SESSION_STATE_STOPPING) { xrEndSession(se); laeuft = false; } else if (s == XR_SESSION_STATE_EXITING || s == XR_SESSION_STATE_LOSS_PENDING) { laeuft = false; ANativeActivity_finish(A->activity); } }
+    if (e.type == XR_TYPE_EVENT_DATA_REFERENCE_SPACE_CHANGE_PENDING) { LOG("neuer Nullpunkt"); koepfe.clear(); std::lock_guard<std::mutex> l(nm); rein.push_back("{\"typ\":\"neuerRaum\"}"); }
     e = {XR_TYPE_EVENT_DATA_BUFFER};
   }
 }
