@@ -125,8 +125,8 @@ _„in der App neuen Raum scannen drücken … Die Daten werden dann zum Mac ges
 - **Ansehen:** `/splat` am Rechner, Handy oder im Brillen-Browser (WebXR). Die native App zeigt noch keine Splats.
   Auf der Quest mit LoD und höchstens 200.000 Splats, bei unter 60 Bildern/s weniger. Als Fenster wird nur bei
   Änderungen gemalt: Vorher zog eine halbe Million Splats die ganze Brille auf 22 Bilder/s, jetzt sind es 72.
-- **`splat.py`:** `bilder`, `merkmale` (ALIKED und LightGlue auf der GPU), `karte` (pycolmap), `training` (Brush auf
-  Metal, `SPLAT_SCHRITTE`, sonst 30000). Zwei Python-Umgebungen, weil torch und pycolmap je ein eigenes libomp
+- **`splat.py`:** `bilder`, `merkmale` (ALIKED und LightGlue auf der GPU), `karte` (pycolmap), `training` (Spirula
+  Studio, `SPLAT_SCHRITTE`, sonst 30000). Zwei Python-Umgebungen, weil torch und pycolmap je ein eigenes libomp
   mitbringen und zusammen abstürzen.
 
 Was sich gezeigt hat:
@@ -137,6 +137,10 @@ Was sich gezeigt hat:
 - Licht vor dem Scan anmachen und so lassen. `farben` gleicht Helligkeit an, neue Schatten nicht.
 - Nachgestellter Scan (68 Bilder): Lagen im Median 0,4 cm und 0,3° daneben, 31 dB nach 3000 Schritten.
 - Kahle Wände und Standorte abseits des Laufwegs werden unscharf. Dort helfen vermutlich nur mehr Standorte.
+- Spirula statt Brush: Im Arbeitszimmer 26,3 statt 25,8 dB auf ungesehenen Bildern, Wände deutlich ruhiger, 34 statt 50
+  Minuten. Es schätzt je Bild Tiefe und Oberfläche (weitere 3 Minuten).
+- Spirula zeigt sein Training sonst jedem im Heimnetz (Port 7007) und beendet sich nie. `nur-hier.c` hält die Ansicht
+  auf dem Mac, `splat.py` beendet das Programm nach „Training abgeschlossen“.
 - Mit aufgesetzter Brille noch offen: Lage der Tiefenwerte und der farbigen Würfel.
 
 ## App bauen und starten

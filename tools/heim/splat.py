@@ -2,14 +2,14 @@
 
     python3 tools/heim/splat.py <ordner>      # Ordner mit video.mp4 oder mit bilder/ und lagen.jsonl (Quest-Scan)
 
-Ablauf: Bilder -> Merkmale und Paare (ALIKED + LightGlue auf der GPU) -> Kameralagen (COLMAP) -> Training (Brush,
-Metal). Von der Quest sind Kopflage, Linse und Tiefenpunkte bekannt, dann wird nur noch nachgebessert. Fertige
+Ablauf: Bilder -> Merkmale und Paare (ALIKED + LightGlue auf der GPU) -> Kameralagen (COLMAP) -> Training
+(Spirula). Von der Quest sind Kopflage, Linse und Tiefenpunkte bekannt, dann wird nur noch nachgebessert. Fertige
 Schritte werden übersprungen, `splat.ply` ist das Ergebnis.
 
 Werkzeuge liegen in Zuhause-Daten/splat: `venv` (torch, lightglue, opencv), `venv-karte` (pycolmap, scipy) und
-`brush/brush_app`. Zwei Umgebungen, weil torch und pycolmap je ihr eigenes libomp mitbringen und sich abschießen.
+`spirula/Spirula Studio.app`. Zwei Umgebungen, weil torch und pycolmap je ihr eigenes libomp mitbringen und sich abschießen.
 """
-import itertools, json, math, os, subprocess, sys, time, shutil
+import itertools, json, math, os, shutil, signal, subprocess, sys, time
 from pathlib import Path
 
 WERK = Path(os.environ.get("SPLAT_WERK", Path.home() / "Documents/Zuhause-Daten/splat"))
@@ -382,17 +382,35 @@ def karte(o: Path):
 
 
 def training(o: Path):
-    (WERK / "cache").mkdir(exist_ok=True)
-    satz = o / "brush"
-    satz.mkdir(exist_ok=True)  # Brush liest den ganzen Ordner, deshalb nur das Nötige hinein
-    for n in ("images", "sparse"):
-        if not (satz / n).exists():
-            (satz / n).symlink_to(o / "satz" / n)
-    subprocess.run([WERK / "brush/brush_app", satz, "--total-steps", str(SCHRITTE), "--export-every", "5000", "--export-path", o / "aus", "--export-name", "splat_{iter}.ply",
-                    "--max-resolution", "1600", "--max-splats", "1500000", "--eval-split-every", "12", "--eval-every", "5000"], cwd=WERK / "cache", env={**os.environ, "RUST_LOG": "brush_cli=info"}, check=True)
-    fertig = max((o / "aus").glob("splat_*.ply"), key=lambda p: int(p.stem.split("_")[1]))
+    """Spirula schätzt zu jedem Bild Tiefe und Oberflächen, das hält kahle Wände ruhig, und trainiert dann."""
+    app, riegel = WERK / "spirula/Spirula Studio.app/Contents/MacOS/spirula", WERK / "cache/nur-hier.dylib"
+    riegel.parent.mkdir(exist_ok=True)
+    subprocess.run(["cc", "-O1", "-dynamiclib", Path(__file__).with_name("nur-hier.c"), "-o", riegel], check=True)
+    satz = o / "training"
+    shutil.rmtree(satz, ignore_errors=True)  # Tiefen von anderen Bildern würden sonst weiter gelten
+    (satz / "images").mkdir(parents=True)
+    (satz / "sparse").symlink_to(o / "satz/sparse")
+    for b in (o / "satz/images").iterdir():
+        (satz / "images" / b.name).symlink_to(b)
+    subprocess.run([app, "geometry", satz, "--depth", "--lang", "de"], check=True)
+    p = subprocess.Popen([app, "train", "3dgs", "--data", satz, "--output-dir-prefix", satz, "--output-dir-name", "aus", "--cap-max", "1000000", "--num-iterations", str(SCHRITTE), "--max-resolution", "1600",
+                          "--depth-supervision-weight", "0.01", "--normal-supervision-weight", "0.01", "--lang", "de"],
+                         env={**os.environ, "DYLD_INSERT_LIBRARIES": str(riegel)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+    fertig = False
+    try:
+        for z in p.stdout:
+            print(z, end="", flush=True)
+            if z.startswith("Training abgeschlossen"):  # danach liefe die Live-Ansicht ewig weiter
+                fertig = True
+                p.send_signal(signal.SIGINT)
+    finally:
+        if p.poll() is None and not fertig:
+            p.kill()
+        p.wait()
+    if not fertig:
+        raise SystemExit(f"Spirula ist ausgestiegen ({p.returncode})")
     (o / "splat.ply").unlink(missing_ok=True)
-    os.link(fertig, o / "splat.ply")
+    os.link(satz / "aus/aus.ply", o / "splat.ply")
 
 
 def ablegen(o: Path):
