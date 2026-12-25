@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>Gescannter Raum</title>
+    <style>
+      html, body { margin: 0; height: 100%; background: #10151e; color: #fff; font: 16px/1.35 system-ui, sans-serif; overflow: hidden; }
+      canvas { position: fixed; inset: 0; touch-action: none; }
+      #leiste { position: fixed; left: 0; right: 0; bottom: 0; display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); }
+      button, a.knopf { min-height: 44px; padding: 0 16px; border: 0; border-radius: 10px; background: #1a2130e6; color: #fff; font: inherit; text-decoration: none; display: inline-flex; align-items: center; }
+      button[aria-pressed='true'] { background: #e8623a; }
+      #text { position: fixed; left: 0; right: 0; top: 0; padding: calc(12px + env(safe-area-inset-top)) 16px; text-align: center; text-shadow: 0 1px 4px #000; pointer-events: none; }
+    </style>
+  </head>
+  <body>
+    <div id="text">Lädt …</div>
+    <div id="leiste"></div>
+    <script type="module" src="/splat.js"></script>
+  </body>
+</html>

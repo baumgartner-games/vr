@@ -9,6 +9,18 @@ import { execFileSync, spawn } from 'node:child_process';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
+// --- Wo war die Kamera? ---
+const mal = (a, c) => [a[3] * c[0] + a[0] * c[3] + a[1] * c[2] - a[2] * c[1], a[3] * c[1] - a[0] * c[2] + a[1] * c[3] + a[2] * c[0], a[3] * c[2] + a[0] * c[1] - a[1] * c[0] + a[2] * c[3], a[3] * c[3] - a[0] * c[0] - a[1] * c[1] - a[2] * c[2]];
+export function blick(f) {
+  const q = f.kopf.slice(3), l = f.linse ?? {}, [fx, fy] = l.innen ?? [], feld = l.feld ?? [f.b, f.h];
+  let ort = f.kopf.slice(0, 3), dreh = q;
+  // Das Bild ist ein Streifen aus der Mitte des quadratischen Sensors, volle Breite, weniger Höhe.
+  // Meta gibt Ort und Drehung der Linse zum Kopf an, das Bild steht dort auf dem Kopf (y nach unten, z nach vorn).
+  if (l.ort?.length === 3 && l.dreh?.length === 4) { const v = drehe(q, l.ort); ort = ort.map((x, i) => x + v[i]); dreh = mal(q, mal(l.dreh, [1, 0, 0, 0])); }
+  return { ort, q: dreh, tx: fx ? feld[0] / 2 / fx : 0.73, ty: fy ? (feld[0] / f.b) * f.h / 2 / fy : 0.55 };
+}
+const drehe = (q, v) => { const [x, y, z, w] = q, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]); return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx]; };
+
 export async function rundgang({ daten, repo, esbuild, sagt, schaue, zuVoll = 1500 }) {
   const gd = join(daten, 'grundriss.json');
   if (!existsSync(gd)) return null;
@@ -29,17 +41,6 @@ export async function rundgang({ daten, repo, esbuild, sagt, schaue, zuVoll = 15
     return new Promise((ok) => { wartet.push(ok); pruefer.stdin.write(`${f}\n`); });
   }
 
-  // --- Wo war die Kamera? ---
-  const mal = (a, c) => [a[3] * c[0] + a[0] * c[3] + a[1] * c[2] - a[2] * c[1], a[3] * c[1] - a[0] * c[2] + a[1] * c[3] + a[2] * c[0], a[3] * c[2] + a[0] * c[1] - a[1] * c[0] + a[2] * c[3], a[3] * c[3] - a[0] * c[0] - a[1] * c[1] - a[2] * c[2]];
-  function blick(f) {
-    const q = f.kopf.slice(3), l = f.linse ?? {}, [fx, fy] = l.innen ?? [], feld = l.feld ?? [f.b, f.h];
-    let ort = f.kopf.slice(0, 3), dreh = q;
-    // Das Bild ist ein Streifen aus der Mitte des quadratischen Sensors, volle Breite, weniger Höhe.
-    // Meta gibt Ort und Drehung der Linse zum Kopf an, das Bild steht dort auf dem Kopf (y nach unten, z nach vorn).
-    if (l.ort?.length === 3 && l.dreh?.length === 4) { const v = drehe(q, l.ort); ort = ort.map((x, i) => x + v[i]); dreh = mal(q, mal(l.dreh, [1, 0, 0, 0])); }
-    return { ort, q: dreh, tx: fx ? feld[0] / 2 / fx : 0.73, ty: fy ? (feld[0] / f.b) * f.h / 2 / fy : 0.55 };
-  }
-  const drehe = (q, v) => { const [x, y, z, w] = q, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]); return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx]; };
   function ordne() {
     const B = [];
     for (const f of fotos) {
@@ -126,5 +127,6 @@ export async function rundgang({ daten, repo, esbuild, sagt, schaue, zuVoll = 15
       merke(); return { raum: i < 0 ? null : G.raeume[i].id };
     },
     raeume,
+    pruefe,
   };
 }

@@ -22,7 +22,8 @@ import {
 import { BEISPIEL } from './beispiel';
 import { RC_AUTO } from './spiele';
 import { Foto, type FotoBuehne, type FotoKopf } from './foto';
-import { Rundgang, stand, type RundgangStand } from './rundgang';
+import { Rundgang, stand, versetze, type RundgangStand } from './rundgang';
+import { Scan, VOLL, type ScanStand } from './scan';
 
 /** Was jede Plattform können muss. */
 export interface Buehne extends FotoBuehne {
@@ -207,6 +208,8 @@ export class Kern {
   /** Mit dem Stick bewegt: Dann steht man virtuell absichtlich woanders als in echt. */
   private gelaufen = false;
   private tiefeAn = 0;
+  private scan: { lauf: Scan; stand: ScanStand; vorherEcht: boolean } | null = null;
+  private luecken: number[] = [];
   private freigabe: { id: string; text: string } | null = null;
 
   constructor(private readonly b: Buehne) {
@@ -544,6 +547,8 @@ export class Kern {
       ['Neu einmessen', () => this.starteEinmessen()],
       ['Spiele-Welten im Browser', () => this.b.oeffne('https://baumgartner-games.github.io/vr/')],
     ];
+    if (this.scan) E.splice(0, E.length, ['Scan beenden', () => this.beendeScan()]);
+    else E.unshift(['Neuen Raum scannen', () => this.starteScan()]);
     const f = this.freigabe;
     if (f)
       E.unshift(
@@ -712,7 +717,8 @@ export class Kern {
     if (m.hinweis) this.sage(m.hinweis);
   }
   private stelleTiefe(): void {
-    const n = !this.rundgang.an || !this.verbunden ? 0 : this.rundgang.rig ? 0.5 : 3;
+    const R = this.rundgang,
+      n = !this.verbunden ? 0 : this.scan ? 3 : !R.an ? 0 : R.rig ? 0.5 : 3;
     if (n === this.tiefeAn) return;
     this.tiefeAn = n;
     this.b.tiefe?.(n);
@@ -725,6 +731,7 @@ export class Kern {
     const R = this.rundgang,
       an =
         R.an &&
+        !this.scan &&
         (this.echt ? R.rig !== null && !this.gelaufen : this.fotostand) &&
         this.wohnung.name === R.plan?.g.name,
       hier = this.echt ? R.raum : -1;
@@ -884,6 +891,83 @@ export class Kern {
     );
   }
 
+  // --- Neuen Raum scannen ------------------------------------------------------------
+
+  private starteScan(): void {
+    if (!this.verbunden) {
+      this.sage('Dafür brauche ich den Mac, und der antwortet gerade nicht.');
+      return;
+    }
+    const stand = { id: '', bilder: 0, luecken: [], anteil: 0 };
+    this.scan = { lauf: new Scan(), stand, vorherEcht: this.echt };
+    this.echt = true;
+    this.b.durchsicht(true);
+    this.ansicht();
+    this.stelleTiefe();
+    this.sende({ typ: 'scan', an: true });
+    this.sage(
+      'Geh langsam an den Wänden entlang und schau in den Raum, dann einmal quer durch. Orange Würfel zeigen, was noch fehlt. Zum Schluss Menü und Scan beenden.',
+    );
+  }
+  private beendeScan(): void {
+    const s = this.scan;
+    if (!s) return;
+    this.scan = null;
+    this.sende({ typ: 'scan', an: false });
+    this.maleLuecken([]);
+    this.zeigeHinweis('');
+    this.echt = s.vorherEcht;
+    this.b.durchsicht(this.echt);
+    this.ansicht();
+    this.stelleTiefe();
+    this.sage(
+      s.stand.bilder < 30
+        ? `Das waren nur ${s.stand.bilder} Bilder, daraus wird noch kein Raum.`
+        : `${s.stand.bilder} Bilder sind auf dem Mac. Ich baue den Raum daraus und sage Bescheid.`,
+    );
+  }
+  private stelleScan(m: ScanStand & { hinweis?: string }): void {
+    if (!this.scan || !m.id) return;
+    this.scan.stand = m;
+    this.maleLuecken(m.luecken);
+    if (m.hinweis) this.sage(m.hinweis);
+  }
+  /** Orange = noch nie fotografiert, gelb = erst aus ein oder zwei Richtungen. */
+  private maleLuecken(L: number[]): void {
+    const n = Math.floor(L.length / 4);
+    while (this.luecken.length < n)
+      this.luecken.push(
+        this.bau.knoten(
+          this.bau.netz('luecke', () =>
+            new Netz().kiste(-0.025, -0.025, -0.025, 0.025, 0.025, 0.025, [1, 1, 1]),
+          ),
+        ),
+      );
+    this.luecken.forEach((id, i) => {
+      if (i >= n) {
+        this.b.farbe(id, 1, 1, 1, 0);
+        return;
+      }
+      const p = versetze(this.rig, [L[4 * i]! / 100, L[4 * i + 1]! / 100, L[4 * i + 2]! / 100]),
+        c = farbe(L[4 * i + 3] ? '#ffd23f' : '#ff7a2f');
+      this.b.matrix(id, lage(p[0], p[1], p[2], 0));
+      this.b.farbe(id, c[0], c[1], c[2], 1);
+    });
+  }
+  private gehScan(dt: number, e: Float32Array): void {
+    const s = this.scan!;
+    if (!this.verbunden) {
+      this.zeigeHinweis('Scan wartet, der Mac ist gerade nicht da.');
+      return;
+    }
+    if (s.lauf.bild(dt, [e[0]!, e[1]!, e[2]!], [e[3]!, e[4]!, e[5]!, e[6]!])) this.b.foto('scan');
+    this.zeigeHinweis(
+      s.lauf.hastig > 0.7
+        ? 'Etwas langsamer, sonst verwackelt es.'
+        : `Scan: ${s.stand.bilder} Bilder, ${Math.round(s.stand.anteil * 100)} % gesehen${s.stand.bilder >= VOLL ? '. Das reicht, du kannst beenden.' : ''}`,
+    );
+  }
+
   private messe(roh: V3): void {
     const e = this.einmessen!;
     e.punkte.push([roh[0], roh[2]]);
@@ -1009,6 +1093,8 @@ export class Kern {
     this.verbunden = an;
     this.stelleTiefe();
     if (an) this.sende({ typ: 'hallo', wer: 'kern' });
+    // Netz war kurz weg: denselben Scan weiterführen.
+    if (an && this.scan) this.sende({ typ: 'scan', an: true, id: this.scan.stand.id });
     this.maleBrett();
   }
   nachricht(text: string): void {
@@ -1036,8 +1122,17 @@ export class Kern {
       // Von der App: Der Nullpunkt der Brille hat sich verschoben.
       case 'neuerRaum':
         this.rundgang.neuerRaum();
+        this.scan?.lauf.neuerRaum();
         this.sende({ typ: 'neuerLauf' });
         this.stelleTiefe();
+        break;
+      case 'scan':
+        this.stelleScan(m as unknown as ScanStand);
+        break;
+      case 'scanne':
+        if (m['an'] === Boolean(this.scan)) break;
+        if (m['an']) this.starteScan();
+        else this.beendeScan();
         break;
       case 'fotostand':
         this.fotostand = Boolean(m['an']);
@@ -1260,7 +1355,8 @@ export class Kern {
       if (neu(1, 8)) this.messe(R.roh);
     } else this.zeige(R, neu(1, 8));
 
-    this.gehRundgang(dt, e);
+    if (this.scan) this.gehScan(dt, e);
+    else this.gehRundgang(dt, e);
     this.foto?.bild(dt, this.kopf);
     this.lebe();
     this.krabbe.bild(dt);

@@ -21,13 +21,14 @@ import { fileURLToPath } from 'node:url';
 import * as esbuild from 'esbuild';
 import { WebSocketServer } from 'ws';
 import { rundgang } from './rundgang.mjs';
+import { scanner } from './scan.mjs';
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), '../..');
 const DATEN = process.env.HEIM_DATEN ?? join(homedir(), 'Documents/Zuhause-Daten');
 const MODELL = process.env.HEIM_MODELL ?? 'sonnet';
 const CLAUDE = join(homedir(), '.local/bin/claude');
 const [P_HTTPS, P_HTTP, P_APP] = [8460, 8461, 8462];
-for (const o of ['', 'spiele', 'sicht', 'bau', 'foto', 'wohnungen']) mkdirSync(join(DATEN, o), { recursive: true, mode: 0o700 });
+for (const o of ['', 'spiele', 'sicht', 'bau', 'foto', 'wohnungen', 'splats']) mkdirSync(join(DATEN, o), { recursive: true, mode: 0o700 });
 const datei = (n) => join(DATEN, n);
 const sagt = (...a) => console.log(new Date().toLocaleTimeString('de'), ...a);
 if (!existsSync(datei('schluessel'))) writeFileSync(datei('schluessel'), randomBytes(12).toString('hex'), { mode: 0o600 });
@@ -39,7 +40,7 @@ for (const k of Object.keys(umgebung)) if (/^CLAUDE(CODE|_CODE)/.test(k)) delete
 // --- Bauen: Seite und Kern -------------------------------------------------------------
 let kern = { hash: '', code: '' };
 const bau = await esbuild.context({
-  entryPoints: { heim: join(REPO, 'src/heim/web.ts'), handy: join(REPO, 'src/heim/handy.ts') }, bundle: true, format: 'esm', splitting: true, target: 'es2022', outdir: datei('bau'), minify: true, define: { 'import.meta.env.BASE_URL': '"/"', 'import.meta.env.DEV': 'false' },
+  entryPoints: { heim: join(REPO, 'src/heim/web.ts'), handy: join(REPO, 'src/heim/handy.ts'), splat: join(REPO, 'src/heim/splat.ts') }, bundle: true, format: 'esm', splitting: true, target: 'es2022', outdir: datei('bau'), minify: true, define: { 'import.meta.env.BASE_URL': '"/"', 'import.meta.env.DEV': 'false' },
 });
 const bauKern = await esbuild.context({
   entryPoints: [join(REPO, 'src/heim/nativ.ts')], bundle: true, format: 'iife', target: 'es2020', write: false, minify: true,
@@ -74,7 +75,7 @@ async function nachricht(g, text) {
   let m;
   try { m = JSON.parse(text); } catch { return; }
   try {
-    if (await rund?.nachricht(g, m)) return;
+    if ((await scan.nachricht(g, m)) || (await rund?.nachricht(g, m))) return;
     if (m.typ === 'hallo') begruesse(g);
     else if (m.typ === 'ort') wechsle(String(m.name));
     else if (m.typ === 'text') await frage(String(m.text).slice(0, 2000));
@@ -213,6 +214,8 @@ async function sehe(m) {
 // Beim Herumlaufen fehlende Fotos machen (Quest) oder mit dem Handy durch die Räume gehen (/rundgang).
 const rund = await rundgang({ daten: DATEN, repo: REPO, esbuild, sagt, schaue });
 
+const scan = await scanner({ daten: DATEN, repo: REPO, esbuild, sagt, pruefe: rund?.pruefe ?? (async () => ({ fehler: true })), melde: (t) => void sprich(t).catch(() => {}) });
+
 // --- Neue Spiele (nur nach Freigabe) ---------------------------------------------------------------
 const offen = new Map();
 function bitte(text, tu) { const id = randomBytes(4).toString('hex'); offen.set(id, tu); alle({ typ: 'freigabe', id, text }); }
@@ -255,6 +258,15 @@ function liefere(q, a) {
     const antworte = (x) => { a.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-store' }); a.end(JSON.stringify({ ...x, raeume: rund.raeume() })); };
     if (p.endsWith('stand')) return void antworte({});
     let t = ''; q.setEncoding('utf8'); q.on('data', (d) => { t += d; if (t.length > 8e6) q.destroy(); }); q.on('end', () => { Promise.resolve().then(() => rund.handy(JSON.parse(t))).then(antworte, (e) => { sagt('Handyfoto', e.message); a.writeHead(400); a.end(); }); }); return undefined;
+  }
+  if (p === '/splat') { a.writeHead(200, { 'content-type': MIME['.html'], 'cache-control': 'no-store' }); return void a.end(readFileSync(join(REPO, 'tools/heim/splat.html'))); }
+  if (p.startsWith('/splat/')) {
+    if (!passt(u.searchParams.get('k'))) { a.writeHead(404); return void a.end(); }
+    if (p === '/splat/liste') { a.writeHead(200, { 'content-type': MIME['.json'], 'cache-control': 'no-store' }); return void a.end(JSON.stringify(readdirSync(datei('splats')).filter((f) => f.endsWith('.json')).map((f) => ({ name: basename(f, '.json'), titel: JSON.parse(readFileSync(datei(`splats/${f}`), 'utf8')).titel })))); }
+    if (p === '/splat/video' && q.method === 'POST') { scan.video(q, () => a.end('{}')); return undefined; }
+    const f = datei(`splats/${basename(decodeURIComponent(p))}`);
+    if (!existsSync(f)) { a.writeHead(404); return void a.end(); }
+    a.writeHead(200, { 'content-type': MIME[extname(f)] ?? 'application/octet-stream', 'content-length': statSync(f).size, 'cache-control': 'no-cache' }); return void createReadStream(f).pipe(a);
   }
   if (p.startsWith('/foto/')) {
     const f = datei(`foto/${basename(p)}`);
@@ -299,5 +311,5 @@ await bau.watch(); await bauKern.watch();
 if (!process.env.HEIM_LEISE) { starteOhr(); starteHirn(); }
 const ip = Object.values(networkInterfaces()).flat().find((i) => i?.family === 'IPv4' && !i.internal)?.address;
 writeFileSync(datei('adressen.txt'), `Brille/Handy: https://${ip}:${P_HTTPS}/#k=${SCHLUESSEL}\nDieser Mac:   http://localhost:${P_HTTP}/#k=${SCHLUESSEL}\nApp:          ${ip}:${P_APP}\n`, { mode: 0o600 });
-appendFileSync(datei('adressen.txt'), `Handy-Rundgang: https://${ip}:${P_HTTPS}/rundgang#k=${SCHLUESSEL}\n`);
+appendFileSync(datei('adressen.txt'), `Handy-Rundgang: https://${ip}:${P_HTTPS}/rundgang#k=${SCHLUESSEL}\nGescannte Räume: https://${ip}:${P_HTTPS}/splat#k=${SCHLUESSEL}\n`);
 sagt(`bereit auf ${ip}, Adressen mit Schlüssel in ${datei('adressen.txt')}`);

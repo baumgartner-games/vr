@@ -159,7 +159,7 @@ static void foto(const std::string& w) {
 }
 static void fotoBild() {
   // Beim Rundgang folgt oft gleich das nächste Bild, darum bleibt die Kamera kurz offen und bekommt ihre Bilder abgenommen.
-  if (!kr) return; if (!fotoAb) { if (jetzt() - fotoZuletzt > (fotoWozu == "rundgang" ? 15 : 0)) kameraZu(); else { AImage* i = nullptr; if (AImageReader_acquireLatestImage(kr, &i) == AMEDIA_OK && i) AImage_delete(i); } return; }
+  if (!kr) return; if (!fotoAb) { if (jetzt() - fotoZuletzt > (fotoWozu == "rundgang" || fotoWozu == "scan" ? 15 : 0)) kameraZu(); else { AImage* i = nullptr; if (AImageReader_acquireLatestImage(kr, &i) == AMEDIA_OK && i) AImage_delete(i); } return; }
   if (jetzt() - fotoSeit > 6) { LOG("Kamera liefert nichts"); fotoAb = 0; kameraZu(); return; }
   AImage* i = nullptr; if (AImageReader_acquireLatestImage(kr, &i) != AMEDIA_OK || !i) return;
   if (--fotoAb) { AImage_delete(i); return; }  // die ersten Bilder sind noch falsch belichtet

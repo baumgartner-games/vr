@@ -83,6 +83,31 @@ Geprüft mit einer nachgestellten Brille in einer gescannten Testszene (`apartme
 `ai-habitat/habitat_test_scenes`, CC BY-NC, nicht im Repository): nach der ersten Tür auf 6 bis 9 cm genau. Mit
 echter Brille auf dem Kopf noch offen, auch ob das Tiefenbild richtig herum steht.
 
+## Raum scannen: Gaussian Splats
+
+_„in der App neuen Raum scannen drücken … Die Daten werden dann zum Mac gesendet“_
+
+- **In der Brille:** Menü, „Neuen Raum scannen“, langsam herumgehen, Menü, „Scan beenden“. `scan.ts` löst bei ruhigem
+  Kopf aus und merkt sich je 30-cm-Würfel, von wie vielen Standorten er gesehen wurde. Orange heißt nie gesehen,
+  gelb ein- oder zweimal, ab drei verschwindet der Würfel.
+- **Am Mac:** `scan.mjs` legt Bilder, Kopflagen, Linsendaten und Tiefenpunkte in `Zuhause-Daten/scans/<Zeit>` ab und
+  startet ab 30 Bildern `splat.py`. Abbruch nach 10 Minuten Funkstille, Verlauf in `SPLAT.log`.
+- **Nur ein Video:** Auf `/splat` (Adresse in `adressen.txt`) hochladen, gleicher Weg ohne Lagen und Tiefe. Ein Video
+  kennt keine Meter: `aufrichten` legt den Boden waagerecht und nimmt 1,5 m Kamerahöhe an. Das Maß ist also geschätzt.
+- **Ansehen:** `/splat` am Rechner, Handy oder im Brillen-Browser (WebXR). Die native App zeigt noch keine Splats.
+- **`splat.py`:** `bilder`, `merkmale` (ALIKED und LightGlue auf der GPU), `karte` (pycolmap), `training` (Brush auf
+  Metal, `SPLAT_SCHRITTE`, sonst 30000). Zwei Python-Umgebungen, weil torch und pycolmap je ein eigenes libomp
+  mitbringen und zusammen abstürzen.
+
+Was sich gezeigt hat:
+
+- Bei Videos `incremental_mapping`, nicht `global_mapping`: Das legte zwei Stockwerke übereinander.
+- Mehrere Stockwerke **einzeln** filmen. In einem Lauf über beide kippte das untere um einige Grad.
+- Der Scan braucht die gemessenen Lagen als Vorgabe (1,5 cm), sonst schrumpft das Maß.
+- Nachgestellter Scan (68 Bilder): Lagen im Median 0,4 cm und 0,3° daneben, 31 dB nach 3000 Schritten.
+- Kahle Wände und Standorte abseits des Laufwegs werden unscharf. Dort helfen vermutlich nur mehr Standorte.
+- Mit aufgesetzter Brille noch offen: Lage der Tiefenwerte und der farbigen Würfel.
+
 ## App bauen und starten
 
 `native/heim/build.sh install` (NDK und SDK wie bei `quest-client`). Beim ersten
@@ -121,5 +146,5 @@ Gemessen an **einer** Stelle im Wohnraum. Mit Kopfbewegung noch offen.
   Modell und Licht in Blender.
 - Mit aufgesetzter Brille prüfen: Controller, Sprechen, Durchsicht bei Licht,
   Einmessen, Fotos in Schränke, neue Spiele bauen.
-- Rundgang mit aufgesetzter Brille, danach Modell nach den Fotos nachziehen.
+- Raum-Scan und Rundgang mit aufgesetzter Brille, danach Modell nach den Fotos nachziehen.
 - Änderungen erkennen, Anker, iPhone-App.

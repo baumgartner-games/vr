@@ -31,3 +31,6 @@ native/gmod-vr/build/
 
 # Zuhause als Quest-App (OpenXR + QuickJS).
 native/heim/build/
+
+# Python
+__pycache__/
