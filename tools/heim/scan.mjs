@@ -48,7 +48,7 @@ export async function scanner({ daten, repo, esbuild, sagt, pruefe, melde }) {
     const log = openSync(join(o, 'SPLAT.log'), 'a', 0o600);
     const p = spawn(process.env.SPLAT_PYTHON ?? 'python3', ['-u', join(repo, 'tools/heim/splat.py'), o], { stdio: ['ignore', log, log] });
     sagt('Splat wird gerechnet', o);
-    p.on('exit', (c) => { sagt('Splat', c ? `gescheitert (${c})` : 'fertig'); melde(c ? 'Aus dem Scan ist nichts Brauchbares geworden, die Bilder sind aber noch da.' : 'Der gescannte Raum ist fertig gerechnet.'); });
+    p.on('exit', (c, sig) => { sagt('Splat', c === 0 ? 'fertig' : `gescheitert (${c ?? sig})`); melde(c !== 0 ? 'Aus dem Scan ist nichts Brauchbares geworden, die Bilder sind aber noch da.' : 'Der gescannte Raum ist fertig gerechnet.'); });
     p.on('error', (e) => sagt('Splat', e.message));
   }
   // Brille abgesetzt oder Netz weg: nach zehn Minuten Stille zählt der Scan als beendet.
@@ -58,7 +58,7 @@ export async function scanner({ daten, repo, esbuild, sagt, pruefe, melde }) {
     if (m.typ === 'scan') {
       const id = String(m.id ?? '').replace(/[^\w-]/g, '').slice(0, 40);
       if (m.an) { const s = laufend.get(id) ?? oeffne(id || new Date().toISOString().replace(/[:.]/g, '-')); g.scan = s; zeige(g, s, true); return true; }
-      const s = g.scan; g.scan = null; g.sende({ typ: 'scan', id: '', bilder: 0, luecken: [], anteil: 0 });
+      const s = g.scan; g.scan = null; g.sende({ typ: 'scan', id: '', bilder: 0, luecken: [], flaeche: [], anteil: 0 });
       if (s) await beende(s);
       return true;
     }

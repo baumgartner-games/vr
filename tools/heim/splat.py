@@ -220,8 +220,9 @@ def ohne_menschen(o: Path):
 
 
 def karte_scan(o: Path, L):
-    """Lagen sind auf ein, zwei Zentimeter bekannt: nur nachbessern, Maßstab und Lot der Brille behalten."""
-    import cv2, numpy as np, pycolmap
+    """Die Bilder allein ergeben die genaueste Form, die Brille kennt Maßstab, Lot und Ort. Also frei rechnen, auf die
+    gemessenen Lagen legen und nur wer sich an keiner Stelle festhalten konnte, behält seine gemessene Lage."""
+    import numpy as np, pycolmap
     from scipy.spatial.transform import Rotation
     teil = max({x["abschnitt"] for x in L.values()}, key=lambda a: sum(x["abschnitt"] == a for x in L.values()))
     e = next(iter(L.values()))
@@ -231,43 +232,66 @@ def karte_scan(o: Path, L):
     f = [innen[0] * m, innen[1] * m, innen[2] * m, innen[3] * m - (fh * m - h) / 2] if innen else [b / 1.46, b / 1.46, b / 2, h / 2]
     kam = pycolmap.Camera(model="OPENCV", width=b, height=h, params=[*f, 0, 0, 0, 0])
     namen, ids = datenbank(o, kam)
+    wahr = {}
+    for n in namen:
+        if L[n]["abschnitt"] == teil:
+            a = L[n]["auge"]
+            wahr[n] = (np.array(a["ort"]), Rotation.from_quat(a["q"]).as_matrix() * [1, -1, -1])  # OpenGL -> COLMAP
+    (o / "roh").mkdir(exist_ok=True)
+    opt = pycolmap.IncrementalPipelineOptions()
+    opt.ba_refine_principal_point = False
+    G = pycolmap.incremental_mapping(o / "db.db", o / "bilder", o / "roh", opt)
+    lage = {n: (v[0], v[1], False) for n, v in wahr.items()}
+    teile = 0
+    for r in sorted(G.values(), key=lambda r: -r.num_reg_images()):
+        B = [i for i in r.images.values() if i.has_pose and i.name in wahr]
+        if len(B) < 8:
+            continue
+        # Drehung aus allen Blickrichtungen, Maßstab und Ort danach robust aus den Orten.
+        R = Rotation.from_matrix([wahr[i.name][1] @ i.cam_from_world().rotation.matrix() for i in B])
+        gut = np.ones(len(B), bool)
+        for _ in range(5):
+            D = R[gut].mean()
+            gut = (R * D.inv()).magnitude() < np.radians(3)
+            if gut.sum() < 8:
+                break
+        if gut.sum() < 8:
+            continue
+        D = D.as_matrix()
+        C, W = np.array([i.projection_center() for i in B]) @ D.T, np.array([wahr[i.name][0] for i in B])
+        for _ in range(8):
+            c, w = C[gut].mean(0), W[gut].mean(0)
+            s = ((C[gut] - c) * (W[gut] - w)).sum() / ((C[gut] - c) ** 2).sum()
+            t = w - s * c
+            d = np.linalg.norm(s * C + t - W, axis=1)
+            gut = d < max(.02, 2.5 * np.median(d))
+        if not .02 > np.median(d) > 0 or not teile and gut.sum() < 8:
+            continue
+        if not teile:  # die Linse kommt vom größten Stück
+            kam.params = next(iter(r.cameras.values())).params
+        teile += 1
+        # Auch Bilder von vor dem Absetzen der Brille kommen so in denselben Raum.
+        for i in r.images.values():
+            if i.has_pose and not (i.name in lage and lage[i.name][2]):
+                X = i.cam_from_world().rotation.matrix()
+                lage[i.name] = (s * D @ i.projection_center() + t, D @ X.T, True)
+        print(f"Stück mit {r.num_reg_images()} Bildern: {np.median(d) * 100:.1f} cm neben den Lagen der Brille, Fehler {r.compute_mean_reprojection_error():.2f} px", flush=True)
+    frei = sum(v[2] for v in lage.values())
+    if frei < len(lage) / 2:
+        print("WARNUNG: Die Bilder passen kaum zusammen, es bleibt bei den gemessenen Lagen", flush=True)
     grob = o / "grob"
     grob.mkdir(exist_ok=True)
-    wahr, Z = {}, []
+    Z = []
     for n, i in zip(namen, ids):
-        if L[n]["abschnitt"] != teil:
-            continue
-        a = L[n]["auge"]
-        R = Rotation.from_quat(a["q"]).as_matrix() * [1, -1, -1]  # OpenGL -> COLMAP: y nach unten, z nach vorn
-        q, t = Rotation.from_matrix(R.T).as_quat(), -R.T @ a["ort"]
-        wahr[i] = (np.array(a["ort"]), R)
-        Z.append(f"{i} {q[3]} {q[0]} {q[1]} {q[2]} {t[0]} {t[1]} {t[2]} {kam.camera_id} {n}\n\n")
+        if n in lage:
+            ort, R, _ = lage[n]
+            q, t = Rotation.from_matrix(R.T).as_quat(), -R.T @ ort
+            Z.append(f"{i} {q[3]} {q[0]} {q[1]} {q[2]} {t[0]} {t[1]} {t[2]} {kam.camera_id} {n}\n\n")
     (grob / "cameras.txt").write_text(f"{kam.camera_id} OPENCV {b} {h} {' '.join(map(str, kam.params))}\n")
     (grob / "images.txt").write_text("".join(Z))
     (grob / "points3D.txt").write_text("")
-    r = pycolmap.Reconstruction(grob)
-    for runde, px in enumerate((12, 5, 3)):
-        w = pycolmap.IncrementalPipelineOptions()
-        for k in ("create_max_angle_error", "continue_max_angle_error", "merge_max_reproj_error", "complete_max_reproj_error"):
-            setattr(w.triangulation, k, max(1.5, px / 2) if "angle" in k else px)
-        w.mapper.filter_max_reproj_error = px
-        r = pycolmap.triangulate_points(r, o / "db.db", o / "bilder", grob, True, w)
-        opt, vor, satz = pycolmap.BundleAdjustmentOptions(), pycolmap.PosePriorBundleAdjustmentOptions(), pycolmap.BundleAdjustmentConfig()
-        opt.refine_principal_point = runde == 2
-        I = [i for i in wahr if r.image(i).num_points3D >= 30]
-        for i in I:
-            satz.add_image(i)
-        # Die gemessenen Orte halten Maßstab und Lot der Brille fest.
-        orte = [pycolmap.PosePrior(corr_data_id=r.image(i).data_id, position=wahr[i][0], position_covariance=np.eye(3) * .015 ** 2, coordinate_system=pycolmap.PosePriorCoordinateSystem.CARTESIAN) for i in I]
-        pycolmap.create_pose_prior_bundle_adjuster(opt, vor, satz, orte, r).solve()
-        weit = [float(np.linalg.norm(r.image(i).projection_center() - wahr[i][0])) for i in I]
-        fest = 0
-        for i, (ort, R) in wahr.items():  # wer an kahler Wand hängt und davonläuft, bekommt seine gemessene Lage zurück
-            c = r.image(i)
-            if c.num_points3D < 30 or np.linalg.norm(c.projection_center() - ort) > .12:
-                c.frame.rig_from_world = pycolmap.Rigid3d(pycolmap.Rotation3d(R.T), -R.T @ ort)
-                fest += 1
-        print(f"Runde {runde}: {r.num_points3D()} Punkte, Fehler {r.compute_mean_reprojection_error():.2f} px, Korrektur {np.median(weit) * 100:.1f} cm, {fest} Lagen wie gemessen", flush=True)
+    r = pycolmap.triangulate_points(pycolmap.Reconstruction(grob), o / "db.db", o / "bilder", grob, True, pycolmap.IncrementalPipelineOptions())
+    print(f"{r.num_points3D()} Punkte, Fehler {r.compute_mean_reprojection_error():.2f} px, {frei} Lagen aus den Bildern, {len(lage) - frei} wie gemessen", flush=True)
     tiefenpunkte(o, r, teil)
     return r
 
@@ -301,6 +325,40 @@ def tiefenpunkte(o: Path, r, teil):
     print(f"{int((zahl > 0).sum())} Punkte vom Tiefensensor dazu", flush=True)
 
 
+def farben(o: Path, r):
+    """Licht an, Wolke weg, Belichtung der Kamera: Dieselbe Stelle soll in allen Bildern gleich aussehen, sonst
+    malt das Training den Unterschied als Schleier in den Raum. Gesucht ist je Bild und Farbe ein Faktor."""
+    import cv2, numpy as np
+    B = [b for b in r.images.values() if b.has_pose and b.num_points3D >= 15]
+    X, I, J = [], [], []
+    for i, b in enumerate(B):
+        bild = cv2.GaussianBlur(cv2.imread(str(o / "bilder" / b.name)), (0, 0), 4)
+        for p in b.points2D:
+            if p.has_point3D() and r.point3D(p.point3D_id).track.length() >= 3:
+                x, y = int(min(max(p.xy[0], 0), bild.shape[1] - 1)), int(min(max(p.xy[1], 0), bild.shape[0] - 1))
+                if 8 < bild[y, x].min() and bild[y, x].max() < 245:
+                    X.append(bild[y, x]), I.append(i), J.append(p.point3D_id)
+    if len(X) < 500:
+        return
+    X, I, J = np.log(np.array(X, float)), np.array(I), np.unique(J, return_inverse=True)[1]
+    g, w = np.zeros((len(B), 3)), np.ones(len(X))
+    for _ in range(300):
+        pj = np.stack([np.bincount(J, w * (X[:, k] - g[I, k])) for k in range(3)], 1) / np.bincount(J, w)[:, None]
+        d = X - pj[J]
+        # Der kleine Zusatz hält Bilder fest, die mit den anderen kaum etwas gemeinsam haben.
+        g = np.stack([np.bincount(I, w * d[:, k], len(B)) for k in range(3)], 1) / (np.bincount(I, w, len(B)) + 2)[:, None]
+        w = 1 / np.maximum(.08, np.abs(d - g[I]).mean(1))
+    vorher = np.median(np.abs(X - (np.stack([np.bincount(J, X[:, k]) for k in range(3)], 1) / np.bincount(J)[:, None])[J]))
+    nachher = np.median(np.abs(X - g[I] - pj[J]))
+    hell = g.mean(1)
+    ziel = np.median(g[hell >= np.quantile(hell, .6)], 0)  # so wie bei eingeschaltetem Licht
+    for i, b in enumerate(B):
+        f = o / "satz/images" / b.name
+        k = np.clip(np.exp(ziel - g[i]), .4, 3)
+        cv2.imwrite(str(f), np.clip(cv2.imread(str(f)) * k, 0, 255).astype(np.uint8), [cv2.IMWRITE_JPEG_QUALITY, 95])
+    print(f"Farben angeglichen: Unterschied je Stelle {vorher * 100:.0f} % -> {nachher * 100:.0f} %, Faktoren {np.exp(ziel - g).min():.2f} bis {np.exp(ziel - g).max():.2f}", flush=True)
+
+
 def karte(o: Path):
     import pycolmap
     pycolmap.logging.minloglevel = 2
@@ -316,6 +374,7 @@ def karte(o: Path):
     ziel.mkdir(parents=True, exist_ok=True)
     for f in (o / "satz/sparse").glob("*.bin"):
         f.rename(ziel / f.name)
+    farben(o, r)
 
 
 def training(o: Path):

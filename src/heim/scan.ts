@@ -88,13 +88,30 @@ export class Abdeckung {
     }
   }
   /** Stellen mit zu wenig Bildern, die nächsten zuerst, und wie viel schon reicht (0 bis 1). */
-  stand(kopf: ArrayLike<number>, hoechstens = 100): { luecken: number[]; anteil: number } {
+  stand(
+    kopf: ArrayLike<number>,
+    hoechstens = 40,
+  ): Pick<ScanStand, 'luecken' | 'flaeche' | 'anteil'> {
     // Einzelne Treffer sind meist Messfehler des Sensors.
     const Z = [...this.zellen.values()].filter((z) => z.n >= 3),
       L = Z.filter((z) => z.von.length < SOLL).sort(
         (a, b) => abstand(a.mitte, kopf) - abstand(b.mitte, kopf),
       );
+    const S = new Map<string, [number, number, number, number]>();
+    for (const z of Z) {
+      const k = `${z.mitte[0]},${z.mitte[2]}`,
+        s = S.get(k) ?? [z.mitte[0], z.mitte[2], 0, 0];
+      // Zwei von drei Blicken zählen schon zu zwei Dritteln, so sieht man, dass sich etwas tut.
+      s[2] += z.von.length / SOLL;
+      s[3]++;
+      S.set(k, s);
+    }
     return {
+      flaeche: [...S.values()].flatMap(([x, z, g, n]) => [
+        Math.round(x * 100),
+        Math.round(z * 100),
+        Math.round((100 * g) / n),
+      ]),
       luecken: L.slice(0, hoechstens).flatMap((z) => [
         ...z.mitte.map((x) => Math.round(x * 100)),
         z.von.length,
@@ -114,5 +131,7 @@ export interface ScanStand {
   bilder: number;
   /** Je Lücke x, y, z in cm im Raum der Brille und die Zahl der bisherigen Ansichten. */
   luecken: number[];
+  /** Bodenfelder: x, z in cm und zu wie viel Prozent alles darüber aufgenommen ist. */
+  flaeche: number[];
   anteil: number;
 }

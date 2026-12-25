@@ -79,7 +79,8 @@ async function nachricht(g, text) {
     if (m.typ === 'hallo') begruesse(g);
     else if (m.typ === 'ort') wechsle(String(m.name));
     else if (m.typ === 'text') await frage(String(m.text).slice(0, 2000));
-    else if (m.typ === 'audio') await hoere(m);
+    else if (m.typ === 'zuhoeren') g.auto = !!m.an;
+    else if (m.typ === 'audio') await hoere({ ...m, auto: g.auto });
     else if (m.typ === 'bild') await sehe(m);
     else if (m.typ === 'moebel' && wohnung) { const i = wohnung.moebel.findIndex((x) => x.id === m.moebel.id); if (i < 0) wohnung.moebel.push(m.moebel); else wohnung.moebel[i] = m.moebel; sichere(); }
     else if (m.typ === 'freigabe') { const f = offen.get(m.id); offen.delete(m.id); if (m.ja) f?.(); else await sprich('Gut, dann lasse ich es.'); }
@@ -184,7 +185,7 @@ async function hoere(m) {
   writeFileSync(d, Buffer.concat([k, pcm]), { mode: 0o600 });
   if (!ohr) starteOhr();
   const t = await new Promise((f) => { ohr.f = f; ohr.p.stdin.write(`${d}\n`); });
-  if (t.trim()) await frage(t.trim()); else await sprich('Das habe ich nicht verstanden.');
+  if (t.trim()) await frage(t.trim()); else if (!m.auto) await sprich('Das habe ich nicht verstanden.');
 }
 
 // --- Sehen ---------------------------------------------------------------------------------------

@@ -157,6 +157,11 @@ const buehne: Buehne = {
     scene.background = an ? null : HIMMEL;
     if (an && !renderer.xr.isPresenting) void kameraAn();
   },
+  pegel: () => {
+    const p = lautstaerke;
+    lautstaerke = 0;
+    return p;
+  },
   mikrofon(an) {
     void mikro(an);
   },
@@ -221,8 +226,13 @@ async function foto(wozu: string): Promise<void> {
 }
 let aufnahme: { strom: MediaStream; knoten: ScriptProcessorNode; teile: Float32Array[] } | null =
   null;
+let lautstaerke = 0;
 async function mikro(an: boolean): Promise<void> {
   if (an) {
+    if (aufnahme) {
+      aufnahme.teile.length = 0;
+      return;
+    }
     try {
       const strom = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true },
@@ -230,7 +240,11 @@ async function mikro(an: boolean): Promise<void> {
       await hoerer.resume();
       const knoten = hoerer.createScriptProcessor(4096, 1, 1),
         teile: Float32Array[] = [];
-      knoten.onaudioprocess = (e) => teile.push(e.inputBuffer.getChannelData(0).slice());
+      knoten.onaudioprocess = (e) => {
+        const d = e.inputBuffer.getChannelData(0).slice();
+        teile.push(d);
+        lautstaerke = Math.max(lautstaerke, Math.sqrt(d.reduce((s, x) => s + x * x, 0) / d.length));
+      };
       hoerer.createMediaStreamSource(strom).connect(knoten);
       knoten.connect(hoerer.destination);
       aufnahme = { strom, knoten, teile };

@@ -15,8 +15,9 @@ export function blick(f) {
   const q = f.kopf.slice(3), l = f.linse ?? {}, [fx, fy] = l.innen ?? [], feld = l.feld ?? [f.b, f.h];
   let ort = f.kopf.slice(0, 3), dreh = q;
   // Das Bild ist ein Streifen aus der Mitte des quadratischen Sensors, volle Breite, weniger Höhe.
+  // Die Drehung führt vom Kopf zur Linse, gebraucht wird die Gegenrichtung (nachgemessen am 25.12.2026, sonst 22° Fehler).
   // Meta gibt Ort und Drehung der Linse zum Kopf an, das Bild steht dort auf dem Kopf (y nach unten, z nach vorn).
-  if (l.ort?.length === 3 && l.dreh?.length === 4) { const v = drehe(q, l.ort); ort = ort.map((x, i) => x + v[i]); dreh = mal(q, mal(l.dreh, [1, 0, 0, 0])); }
+  if (l.ort?.length === 3 && l.dreh?.length === 4) { const v = drehe(q, l.ort); ort = ort.map((x, i) => x + v[i]); dreh = mal(q, mal([-l.dreh[0], -l.dreh[1], -l.dreh[2], l.dreh[3]], [1, 0, 0, 0])); }
   return { ort, q: dreh, tx: fx ? feld[0] / 2 / fx : 0.73, ty: fy ? (feld[0] / f.b) * f.h / 2 / fy : 0.55 };
 }
 const drehe = (q, v) => { const [x, y, z, w] = q, tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]); return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx]; };

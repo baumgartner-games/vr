@@ -109,7 +109,8 @@ static aaudio_data_callback_result_t spiele(AAudioStream*, void*, void* o, int32
   klaenge.erase(std::remove_if(klaenge.begin(), klaenge.end(), [](Klang& k) { return size_t(k.p) + 1 >= k.d.size(); }), klaenge.end());
   return AAUDIO_CALLBACK_RESULT_CONTINUE;
 }
-static aaudio_data_callback_result_t hoere(AAudioStream*, void*, void* d, int32_t n) { if (hoert) { std::lock_guard<std::mutex> l(tm_); if (aufnahme.size() < 48000 * 60) aufnahme.insert(aufnahme.end(), (int16_t*)d, (int16_t*)d + n); } return AAUDIO_CALLBACK_RESULT_CONTINUE; }
+static std::atomic<float> laut{0}; static bool lauscht = false;
+static aaudio_data_callback_result_t hoere(AAudioStream*, void*, void* d, int32_t n) { double q = 0; for (int i = 0; i < n; i++) { double x = ((int16_t*)d)[i] / 32768.; q += x * x; } laut = std::max(laut.load(), float(sqrt(q / std::max(1, n)))); if (hoert) { std::lock_guard<std::mutex> l(tm_); if (aufnahme.size() < 48000 * 60) aufnahme.insert(aufnahme.end(), (int16_t*)d, (int16_t*)d + n); } return AAUDIO_CALLBACK_RESULT_CONTINUE; }
 static AAudioStream* strom(bool rein_) {
   AAudioStreamBuilder* b; AAudio_createStreamBuilder(&b); AAudioStreamBuilder_setSampleRate(b, 48000); AAudioStreamBuilder_setDirection(b, rein_ ? AAUDIO_DIRECTION_INPUT : AAUDIO_DIRECTION_OUTPUT); AAudioStreamBuilder_setChannelCount(b, rein_ ? 1 : 2); AAudioStreamBuilder_setFormat(b, rein_ ? AAUDIO_FORMAT_PCM_I16 : AAUDIO_FORMAT_PCM_FLOAT); AAudioStreamBuilder_setDataCallback(b, rein_ ? hoere : spiele, nullptr);
   AAudioStream* s = nullptr; auto r = AAudioStreamBuilder_openStream(b, &s); AAudioStreamBuilder_delete(b); if (r != AAUDIO_OK) { LOG("Ton: %s", AAudio_convertResultToText(r)); return nullptr; } AAudioStream_requestStart(s); return s;
@@ -122,10 +123,11 @@ static void ton(const char* s, size_t n, float x, float y, float z) {
 }
 static void mikrofon(bool an) {
   if (an) { if (!darf(A, "android.permission.RECORD_AUDIO")) { frage(A, {"android.permission.RECORD_AUDIO"}); return; } { std::lock_guard<std::mutex> l(tm_); aufnahme.clear(); } hoert = true; if (!ein) ein = strom(true); return; }
-  if (!hoert) return; hoert = false; if (ein) { AAudioStream_requestStop(ein); AAudioStream_close(ein); ein = nullptr; }
+  if (!hoert) return; hoert = false; if (ein && !lauscht) { AAudioStream_requestStop(ein); AAudioStream_close(ein); ein = nullptr; }
   std::lock_guard<std::mutex> l(tm_); sende("{\"typ\":\"audio\",\"rate\":48000,\"pcm\":\"" + b64((uint8_t*)aufnahme.data(), aufnahme.size() * 2) + "\"}");
 }
 
+static void lauschen(bool an) { lauscht = an; if (!an) { hoert = false; if (ein) { AAudioStream_requestStop(ein); AAudioStream_close(ein); ein = nullptr; } } }
 // --- Kamera der Brille (Passthrough Camera API über Camera2) ----------------------------------------------
 static ACameraManager* km; static ACameraDevice* kd; static AImageReader* kr; static ACameraCaptureSession* ks; static std::string fotoWozu; static int fotoAb = 0; static const int EN = 37 + 2 * 83; static float eing[EN], rig[4]; static double fotoSeit, fotoZuletzt; static std::string linse; struct Kopf { int64_t t; float p[7]; }; static std::deque<Kopf> koepfe;
 static void kameraZu() { if (ks) ACameraCaptureSession_close(ks); if (kd) ACameraDevice_close(kd); if (kr) AImageReader_delete(kr); ks = nullptr; kd = nullptr; kr = nullptr; }
@@ -290,6 +292,8 @@ F(jWeg) { auto i = dinge.find(ganz(a[0])); if (i != dinge.end()) { if (i->second
 F(jSende) { sende(text(a[0])); return JS_UNDEFINED; }
 static XrPassthroughFB pt = XR_NULL_HANDLE; static XrPassthroughLayerFB ptl = XR_NULL_HANDLE; static void durchsichtAn(bool);
 F(jDurch) { durchsichtAn(JS_ToBool(cx, a[0]) > 0); return JS_UNDEFINED; }
+F(jLausch) { lauschen(JS_ToBool(cx, a[0]) > 0); return JS_UNDEFINED; }
+F(jPegel) { return JS_NewFloat64(cx, laut.exchange(0)); }
 F(jMikro) { mikrofon(JS_ToBool(cx, a[0]) > 0); return JS_UNDEFINED; }
 static float tiefeHz = 0; F(jTiefe) { tiefeHz = zahl(a[0]); return JS_UNDEFINED; }
 F(jFoto) { foto(text(a[0])); return JS_UNDEFINED; }
@@ -324,7 +328,7 @@ F(jLog) { LOG("Kern: %s", c ? text(a[0]).c_str() : ""); return JS_UNDEFINED; }
 static void kernWeg() { if (!rt) return; fotoWeg(); for (JSValue v : {heim, fBild, fNachricht, fVerbindung, eingabe}) JS_FreeValue(cx, v); JS_FreeContext(cx); JS_FreeRuntime(rt); rt = nullptr; for (auto& [i, d] : dinge) if (d.tex) glDeleteTextures(1, &d.tex); dinge.clear(); for (auto& [i, n] : netze) { glDeleteVertexArrays(1, &n.vao); glDeleteBuffers(1, &n.vb); glDeleteBuffers(1, &n.ib); } netze.clear(); }
 static bool kernAn(const std::string& code) {
   kernWeg(); double t0 = jetzt(); rt = JS_NewRuntime(); JS_SetMaxStackSize(rt, 400000); JS_SetMemoryLimit(rt, 256 << 20); cx = JS_NewContext(rt); JSValue g = JS_GetGlobalObject(cx), b = JS_NewObject(cx);
-  struct { const char* n; JSCFunction* f; int l; } L[]{{"netz", jNetz, 3}, {"knoten", jKnoten, 2}, {"schild", jSchild, 4}, {"matrix", jMatrix, 2}, {"farbe", jFarbe, 5}, {"weg", jWeg, 1}, {"sende", jSende, 1}, {"durchsicht", jDurch, 1}, {"mikrofon", jMikro, 1}, {"tiefe", jTiefe, 1}, {"foto", jFoto, 1}, {"ton", jTon, 4}, {"oeffne", jOeffne, 1}, {"fotoLade", jFotoLade, 3}, {"fotoWerte", jFotoWerte, 1}, {"fotoTeil", jFotoTeil, 3}, {"fotoLeucht", jFotoLeucht, 4}, {"fotoSonden", jFotoSonden, 0}, {"log", jLog, 1}};
+  struct { const char* n; JSCFunction* f; int l; } L[]{{"netz", jNetz, 3}, {"knoten", jKnoten, 2}, {"schild", jSchild, 4}, {"matrix", jMatrix, 2}, {"farbe", jFarbe, 5}, {"weg", jWeg, 1}, {"sende", jSende, 1}, {"durchsicht", jDurch, 1}, {"mikrofon", jMikro, 1}, {"lauschen", jLausch, 1}, {"pegel", jPegel, 0}, {"tiefe", jTiefe, 1}, {"foto", jFoto, 1}, {"ton", jTon, 4}, {"oeffne", jOeffne, 1}, {"fotoLade", jFotoLade, 3}, {"fotoWerte", jFotoWerte, 1}, {"fotoTeil", jFotoTeil, 3}, {"fotoLeucht", jFotoLeucht, 4}, {"fotoSonden", jFotoSonden, 0}, {"log", jLog, 1}};
   for (auto& f : L) JS_SetPropertyStr(cx, b, f.n, JS_NewCFunction(cx, f.f, f.n, f.l));
   JS_SetPropertyStr(cx, g, "buehne", b); JSValue r = JS_Eval(cx, code.c_str(), code.size(), "kern.js", JS_EVAL_TYPE_GLOBAL); bool ok = !schief(r, "Start"); JS_FreeValue(cx, r); heim = holen(g, "heim"); fBild = fNachricht = fVerbindung = eingabe = JS_UNDEFINED;
   if (ok && JS_IsObject(heim)) { fBild = holen(heim, "bild"); fNachricht = holen(heim, "nachricht"); fVerbindung = holen(heim, "verbindung"); JSValue n = JS_NewInt32(cx, EN); eingabe = JS_NewTypedArray(cx, 1, &n, JS_TYPED_ARRAY_FLOAT32); } else ok = false;
@@ -382,14 +386,14 @@ static bool tiefeAuf() {
   XrEnvironmentDepthProviderCreateInfoMETA c{XR_TYPE_ENVIRONMENT_DEPTH_PROVIDER_CREATE_INFO_META}; XrResult r = xf<PFN_xrCreateEnvironmentDepthProviderMETA>("xrCreateEnvironmentDepthProviderMETA")(se, &c, &T.quelle); if (XR_FAILED(r)) { LOG("Tiefe: %d", r); T.kaputt = true; return false; }
   XrEnvironmentDepthSwapchainCreateInfoMETA k{XR_TYPE_ENVIRONMENT_DEPTH_SWAPCHAIN_CREATE_INFO_META}; r = xf<PFN_xrCreateEnvironmentDepthSwapchainMETA>("xrCreateEnvironmentDepthSwapchainMETA")(T.quelle, &k, &T.kette); if (XR_FAILED(r)) { LOG("Tiefenkette: %d", r); T.kaputt = true; return false; }
   auto e = xf<PFN_xrEnumerateEnvironmentDepthSwapchainImagesMETA>("xrEnumerateEnvironmentDepthSwapchainImagesMETA"); uint32_t n = 0; e(T.kette, 0, &n, nullptr); std::vector<XrSwapchainImageOpenGLESKHR> B(n, {XR_TYPE_SWAPCHAIN_IMAGE_OPENGL_ES_KHR}); e(T.kette, n, &n, (XrSwapchainImageBaseHeader*)B.data()); for (auto& b : B) T.bild.push_back(b.image);
-  T.p = baue("#version 320 es\nvoid main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.);}", "#version 320 es\nprecision highp float;precision highp sampler2DArray;uniform sampler2DArray d;out uvec4 o;void main(){vec2 u=gl_FragCoord.xy/64.;o=uvec4(floatBitsToUint(texture(d,vec3(u,0.)).r),0u,0u,0u);}");
+  T.p = baue("#version 320 es\nvoid main(){gl_Position=vec4(vec2(gl_VertexID&1,gl_VertexID>>1)*4.-1.,0.,1.);}", "#version 320 es\nprecision highp float;precision highp int;precision highp sampler2DArray;uniform highp sampler2DArray d;out highp uvec4 o;void main(){vec2 u=gl_FragCoord.xy/64.;o=uvec4(floatBitsToUint(texture(d,vec3(u,0.)).r),0u,0u,0u);}");
   glGenTextures(1, &T.ziel); glBindTexture(GL_TEXTURE_2D, T.ziel); glTexStorage2D(GL_TEXTURE_2D, 1, GL_RGBA32UI, TN, TN); glGenFramebuffers(1, &T.fb); glBindFramebuffer(GL_FRAMEBUFFER, T.fb); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, T.ziel, 0); glGenBuffers(1, &T.pbo); glBindBuffer(GL_PIXEL_PACK_BUFFER, T.pbo); glBufferData(GL_PIXEL_PACK_BUFFER, TN * TN * 16, nullptr, GL_STREAM_READ); glBindBuffer(GL_PIXEL_PACK_BUFFER, 0); glBindFramebuffer(GL_FRAMEBUFFER, 0); LOG("Tiefensensor bereit, %u Bilder", n); return true;
 }
 static void tiefe(XrTime zeit) {
   if (T.warte) {  // Ergebnis der letzten Messung abholen, ohne auf die Grafik zu warten
     if (glClientWaitSync(T.warte, 0, 0) == GL_TIMEOUT_EXPIRED) return; glDeleteSync(T.warte); T.warte = nullptr; glBindBuffer(GL_PIXEL_PACK_BUFFER, T.pbo); auto* q = (const uint32_t*)glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, TN * TN * 16, GL_MAP_READ_BIT); std::string s; int zahl = 0; float tief[2]{9, -9};
     if (q) for (int j = 0; j < TN; j++) for (int i = 0; i < TN; i++) {
-      float d; uint32_t roh = q[(j * TN + i) * 4]; if (roh < 65536) d = roh / 65535.f; else memcpy(&d, &roh, 4);  // Die Quest reicht die 16 Bit roh durch
+      float d; memcpy(&d, &q[(j * TN + i) * 4], 4);
       tief[0] = std::min(tief[0], d); tief[1] = std::max(tief[1], d); float ndc = d * 2 - 1, z = std::isinf(T.f) || T.f < T.n ? 2 * T.n / (1 - ndc) : 2 * T.f * T.n / (T.f + T.n - ndc * (T.f - T.n)); if (!(z > .3f && z < 7)) continue;
       float u = (i + .5f) / TN, v = (j + .5f) / TN, l = tanf(T.fov.angleLeft), r = tanf(T.fov.angleRight), o = tanf(T.fov.angleUp), b = tanf(T.fov.angleDown), x = (l + (r - l) * u) * z, y = (b + (o - b) * v) * z, zz = -z; auto& Q = T.pose.orientation;
       float tx = 2 * (Q.y * zz - Q.z * y), ty = 2 * (Q.z * x - Q.x * zz), tz = 2 * (Q.x * y - Q.y * x); float w[3]{x + Q.w * tx + Q.y * tz - Q.z * ty + T.pose.position.x, y + Q.w * ty + Q.z * tx - Q.x * tz + T.pose.position.y, zz + Q.w * tz + Q.x * ty - Q.y * tx + T.pose.position.z};

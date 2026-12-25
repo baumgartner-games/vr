@@ -77,7 +77,8 @@ fehlende Fotos selbst machen“_
 - **Anzeige:** Rahmen (orange fehlt, gelb zu wenig, blau in Arbeit), Grundriss neben dem Menü. Wer an einem Raum
   arbeitet, schreibt `raumfotos/arbeit.json` (`{"raum":"bad","text":"Fliesen"}`) und löscht sie danach.
 - **Handy:** `/rundgang` (Adresse in `adressen.txt`), ohne Ortsmessung: Den Raum erkennt Claude an jedem Bild.
-- Die Tiefenwerte kommen auf der Quest als rohe 16-Bit-Zahlen aus dem Shader, nicht als 0 bis 1.
+- Der Tiefen-Shader braucht `precision highp int`, sonst kommen nur die unteren 16 Bit an und alles ist Rauschen.
+- `LENS_POSE_ROTATION` führt vom Kopf zur Linse. Für die Blickrichtung muss sie umgekehrt werden (`blick`).
 
 Geprüft mit einer nachgestellten Brille in einer gescannten Testszene (`apartment_1` aus
 `ai-habitat/habitat_test_scenes`, CC BY-NC, nicht im Repository): nach der ersten Tür auf 6 bis 9 cm genau. Mit
@@ -89,7 +90,16 @@ _„ein menü das mit mir rum fliegt … an meiner hand mit dem ich das antippen
 
 Handfläche zum Gesicht drehen: Das Menü schwebt neben dieser Hand mit, getippt wird mit dem Zeigefinger der anderen
 (`haende.ts`, Gelenke aus `XR_EXT_hand_tracking` oder WebXR). Ist der Finger nah, steht es still. Nach einem Tipp bleibt
-es zu, bis die Hand einmal weggedreht war. Beim Scan wird nicht fotografiert, solange Hände im Bild sind. Controller
+es zu, bis die Hand einmal weggedreht war.
+
+- **Laufen:** Daumen und Zeigefinger zusammen und ziehen, wie an einem Seil (`Zug`, Faktor 2,6). Mit beiden Händen
+  gegriffen dreht man die Wohnung. Unter 3 cm Weg zählt es als Klick.
+- **Sprechen:** Daumen und Mittelfinger halten. Oder im Menü „Automatisch zuhören“ (`Lauscher`, Pause von 0,9 s
+  beendet den Satz). Was verstanden wurde, steht 9 s im Bild.
+- **Keine Begrenzung:** Die App ist als `BOUNDARYLESS_APP` angemeldet, sonst verlangt die Quest vor dem Scan eine
+  eingerichtete Begrenzung. Dafür zeigt `gehSchutz` die echte Wohnung, sobald man virtuell mehr als 1 m vom Platz weggeht.
+
+Beim Scan wird nicht fotografiert, solange Hände im Bild sind. Controller
 gehen weiter wie bisher (B oder Y).
 
 ## Raum scannen: Gaussian Splats
@@ -97,8 +107,8 @@ gehen weiter wie bisher (B oder Y).
 _„in der App neuen Raum scannen drücken … Die Daten werden dann zum Mac gesendet“_
 
 - **In der Brille:** Menü, „Neuen Raum scannen“, langsam herumgehen, Menü, „Scan beenden“. `scan.ts` löst bei ruhigem
-  Kopf aus und merkt sich je 30-cm-Würfel, von wie vielen Standorten er gesehen wurde. Orange heißt nie gesehen,
-  gelb ein- oder zweimal, ab drei verschwindet der Würfel.
+  Kopf aus und merkt sich je 30-cm-Würfel, von wie vielen Standorten er gesehen wurde (drei reichen). Der Boden zeigt
+  je Feld, wie viel darüber fertig ist (rot, gelb ab 30 %, grün ab 70 %), eine orange Kugel, wohin man schauen soll.
 - **Am Mac:** `scan.mjs` legt Bilder, Kopflagen, Linsendaten und Tiefenpunkte in `Zuhause-Daten/scans/<Zeit>` ab und
   startet ab 30 Bildern `splat.py`. Abbruch nach 10 Minuten Funkstille, Verlauf in `SPLAT.log`.
 - **Nur ein Video:** Auf `/splat` (Adresse in `adressen.txt`) hochladen, gleicher Weg ohne Lagen und Tiefe. Ein Video
@@ -114,7 +124,8 @@ Was sich gezeigt hat:
 
 - Bei Videos `incremental_mapping`, nicht `global_mapping`: Das legte zwei Stockwerke übereinander.
 - Mehrere Stockwerke **einzeln** filmen. In einem Lauf über beide kippte das untere um einige Grad.
-- Der Scan braucht die gemessenen Lagen als Vorgabe (1,5 cm), sonst schrumpft das Maß.
+- Beim Scan erst frei aus den Bildern rechnen, dann auf die Lagen der Brille legen: echter Scan 0,6 cm Abweichung.
+- Licht vor dem Scan anmachen und so lassen. `farben` gleicht Helligkeit an, neue Schatten nicht.
 - Nachgestellter Scan (68 Bilder): Lagen im Median 0,4 cm und 0,3° daneben, 31 dB nach 3000 Schritten.
 - Kahle Wände und Standorte abseits des Laufwegs werden unscharf. Dort helfen vermutlich nur mehr Standorte.
 - Mit aufgesetzter Brille noch offen: Lage der Tiefenwerte und der farbigen Würfel.

@@ -5,6 +5,8 @@
   <uses-feature android:name="android.hardware.vr.headtracking" android:required="false" android:version="1" />
   <uses-feature android:name="oculus.software.handtracking" android:required="false" />
   <uses-feature android:name="com.oculus.feature.PASSTHROUGH" android:required="false" />
+  <!-- Keine Begrenzung einrichten müssen: In der virtuellen Wohnung passt der Kern selbst auf (gehSchutz). -->
+  <uses-feature android:name="com.oculus.feature.BOUNDARYLESS_APP" android:required="true" />
   <uses-permission android:name="com.oculus.permission.HAND_TRACKING" />
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.RECORD_AUDIO" />

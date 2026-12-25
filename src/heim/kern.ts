@@ -23,7 +23,7 @@ import { BEISPIEL } from './beispiel';
 import { RC_AUTO } from './spiele';
 import { Foto, type FotoBuehne, type FotoKopf } from './foto';
 import { Rundgang, stand, versetze, type RundgangStand } from './rundgang';
-import { HANDDATEN, HandMenue, SPITZE, type Finger } from './haende';
+import { HANDDATEN, HandMenue, Lauscher, SPITZE, Zug, Zwick, type Finger } from './haende';
 import { Scan, VOLL, type ScanStand } from './scan';
 
 /** Was jede Plattform können muss. */
@@ -40,6 +40,12 @@ export interface Buehne extends FotoBuehne {
   /** Kamerabild der echten Umgebung statt Himmel. */
   durchsicht(an: boolean): void;
   mikrofon(an: boolean): void;
+  /** Mikrofon offen halten, damit Aufnahmen ohne Verzug beginnen. */
+  lauschen?(an: boolean): void;
+  /** Lautstärke seit der letzten Frage, 0 bis 1. */
+  pegel?(): number;
+  /** Die Plattform zeigt keine Begrenzung, also passen wir selbst auf. */
+  ohneGrenze?: boolean;
   /** Ein Bild der Kamera an den Mac, `wozu` kommt unverändert mit. */
   foto(wozu: string): void;
   /** Tiefenbilder der Umgebung an den Mac, so oft je Sekunde (0 = aus). Fehlt, wo es keinen Tiefensensor gibt. */
@@ -222,7 +228,18 @@ export class Kern {
   private gelaufen = false;
   private tiefeAn = 0;
   private scan: { lauf: Scan; stand: ScanStand; vorherEcht: boolean } | null = null;
-  private luecken: number[] = [];
+  private fliesen: number[] = [];
+  private kugel = 0;
+  private ziel: number[] | null = null;
+  private zwick = [new Zwick(), new Zwick()];
+  private zug = new Zug();
+  private lauscher = new Lauscher();
+  private auto = false;
+  private frisch = 0;
+  /** So lange redet die Krabbe selbst, das soll sie sich nicht anhören. */
+  private tonBis = 0;
+  private platz: V3 | null = null;
+  private schutz = false;
   private freigabe: { id: string; text: string } | null = null;
 
   constructor(private readonly b: Buehne) {
@@ -472,7 +489,10 @@ export class Kern {
     );
     this.blaseBis = this.zeit + Math.max(4, text.length * 0.075);
     if (!this.krabbe.unterwegs) this.krabbe.tun = 'redet';
-    if (ton) this.b.ton(ton, this.krabbe.x, 0.4, this.krabbe.z);
+    if (ton) {
+      this.b.ton(ton, this.krabbe.x, 0.4, this.krabbe.z);
+      this.tonBis = this.zeit + (ton.length * 0.75) / 44100 + 0.4;
+    }
   }
   private zeigeHinweis(t: string): void {
     if (t === this.hinweisText) return;
@@ -534,6 +554,14 @@ export class Kern {
           `Gehe nach: ${o}`,
           () => this.sende({ typ: 'ort', name: o }),
         ]),
+      ...(this.b.pegel
+        ? [
+            [
+              this.auto ? 'Automatisch zuhören: an' : 'Automatisch zuhören: aus',
+              () => this.stelleAuto(!this.auto),
+            ] as [string, () => void],
+          ]
+        : []),
       ['Krabbe, komm her', () => this.komm()],
       ['Dekoriere etwas', () => this.dekoriere()],
       [
@@ -662,11 +690,12 @@ export class Kern {
     if (!this.handGesehen && this.finger.some((f) => f.da)) {
       this.handGesehen = true;
       this.zeigeHinweis(
-        'Dreh eine Handfläche zu dir, dann kommt das Menü. Tippe mit dem Zeigefinger der anderen Hand.',
+        'Handfläche zu dir: Menü. Daumen und Zeigefinger zusammen und ziehen: laufen. Daumen und Mittelfinger halten: mit mir sprechen.',
       );
-      this.hinweisBis = this.zeit + 12;
+      this.hinweisBis = this.zeit + 15;
     }
     this.maleHaende();
+    this.greife(dt, e);
     // Ein Menü, das per Knopf oder vom Mac kam, bleibt frei im Raum stehen.
     if (this.menue?.an && this.hm.hand < 0) return;
     const M = this.menue,
@@ -710,6 +739,122 @@ export class Kern {
       );
     }
     if (r === 'tipp' && k) k.tu();
+  }
+  private greife(dt: number, e: Float32Array): void {
+    const sprach = this.zwick.some((z) => z.an === 'sprechen');
+    this.zwick.forEach((z, i) => z.bild(dt, this.finger[i]!, this.hm.hand < 0));
+    const spricht = this.zwick.some((z) => z.an === 'sprechen');
+    if (spricht && !sprach) this.sprich();
+    if (!spricht && sprach) this.sprichEnde();
+    if (this.echt || this.spielAn || this.einmessen) {
+      this.zug.bild([null, null]);
+      return;
+    }
+    const vorher = this.zug.weit,
+      H = this.zwick.map((z, i): V3 | null => {
+        const o = HAENDE + i * HANDDATEN + 8; // Handgelenk, das wackelt beim Zwicken am wenigsten
+        return z.an === 'greifen' ? [e[o]!, e[o + 1]!, e[o + 2]!] : null;
+      }),
+      z = this.zug.bild(H);
+    if (this.zug.weit < 0.03) {
+      // Kurz gezwickt und nicht gezogen: Das war ein Klick auf das, worauf die Hand zeigt.
+      if (this.griffWar && !H[0] && !H[1] && vorher < 0.03) this.handKlick = true;
+      this.griffWar = Boolean(H[1]) && !H[0];
+      return;
+    }
+    this.griffWar = false;
+    this.gelaufen = true;
+    if (z.dreh) this.drehe(-z.dreh, e);
+    const g = this.rig[3]!,
+      k = 2.6;
+    this.schiebe(
+      -(z.x * Math.cos(g) + z.z * Math.sin(g)) * k,
+      -(-z.x * Math.sin(g) + z.z * Math.cos(g)) * k,
+    );
+  }
+  private griffWar = false;
+  private handKlick = false;
+
+  // --- Sprechen -----------------------------------------------------------------
+
+  private sprich(): void {
+    if (this.redetMit) return;
+    this.redetMit = true;
+    this.b.mikrofon(true);
+    this.zeigeHinweis('Ich höre zu …');
+    this.hinweisBis = this.zeit + 60;
+    this.krabbe.blick = [this.kopf[0], this.kopf[2]];
+  }
+  private sprichEnde(): void {
+    if (!this.redetMit) return;
+    this.redetMit = false;
+    this.b.mikrofon(false);
+    this.zeigeHinweis('Moment …');
+    this.hinweisBis = this.zeit + 12;
+    this.frisch = 99;
+  }
+  private stelleAuto(an: boolean): void {
+    this.auto = an;
+    this.lauscher = new Lauscher();
+    this.b.lauschen?.(an);
+    this.sende({ typ: 'zuhoeren', an });
+    if (an) this.b.mikrofon(true);
+    this.frisch = 0;
+    this.sage(
+      an ? 'Ich höre jetzt immer zu. Rede einfach los.' : 'Ich höre nur noch zu, wenn du es sagst.',
+    );
+  }
+  private gehAuto(dt: number): void {
+    if (!this.auto || !this.b.pegel || (this.redetMit && !this.lauscher.an)) return;
+    const p = this.b.pegel();
+    if (this.zeit < this.tonBis) {
+      this.frisch = 99;
+      return;
+    }
+    const r = this.lauscher.bild(dt, p);
+    if (r === 'los') {
+      if (this.frisch > 2) this.b.mikrofon(true);
+      this.redetMit = true;
+      this.zeigeHinweis('Ich höre zu …');
+      this.hinweisBis = this.zeit + 60;
+    }
+    if (r === 'ende') this.sprichEnde();
+    // Solange niemand redet, fängt die Aufnahme immer wieder neu an. Der Satzanfang bleibt so drauf.
+    this.frisch += dt;
+    if (!this.lauscher.an && this.frisch > 2 && p < 0.012) {
+      this.frisch = 0;
+      this.b.mikrofon(true);
+    }
+  }
+  /** Ohne Begrenzung der Brille: Wer in der virtuellen Wohnung zu weit läuft, sieht die echte. */
+  private gehSchutz(e: Float32Array): void {
+    if (!this.b.ohneGrenze) return;
+    const k: V3 = [e[0]!, e[1]!, e[2]!],
+      d = this.platz ? Math.hypot(k[0] - this.platz[0], k[2] - this.platz[2]) : 0;
+    if (this.schutz) {
+      // Per Menü bewusst zurück ins Virtuelle: Dann gilt der neue Platz.
+      if (!this.echt) {
+        this.schutz = false;
+        this.platz = k;
+      } else if (d < 0.6) {
+        this.schutz = false;
+        this.schalteEcht(false);
+      } else {
+        this.zeigeHinweis(
+          'Achtung, echte Wände. Geh einen Schritt zurück, dann geht es virtuell weiter.',
+        );
+        this.hinweisBis = this.zeit + 0.5;
+      }
+    } else if (this.echt || !this.platz) this.platz = k;
+    else if (d > 1) {
+      this.schutz = true;
+      this.schalteEcht(true);
+    }
+  }
+  private schalteEcht(an: boolean): void {
+    this.echt = an;
+    this.b.durchsicht(an);
+    this.ansicht();
   }
   /** In der virtuellen Wohnung die ganze Hand, im Kamerabild nur die Fingerspitze, die gerade tippt. */
   private maleHaende(): void {
@@ -1008,15 +1153,16 @@ export class Kern {
       this.sage('Dafür brauche ich den Mac, und der antwortet gerade nicht.');
       return;
     }
-    const stand = { id: '', bilder: 0, luecken: [], anteil: 0 };
-    this.scan = { lauf: new Scan(), stand, vorherEcht: this.echt };
+    const stand = { id: '', bilder: 0, luecken: [], flaeche: [], anteil: 0 };
+    this.scan = { lauf: new Scan(), stand, vorherEcht: this.echt && !this.schutz };
+    this.schutz = false;
     this.echt = true;
     this.b.durchsicht(true);
     this.ansicht();
     this.stelleTiefe();
     this.sende({ typ: 'scan', an: true });
     this.sage(
-      'Geh langsam an den Wänden entlang und schau in den Raum, dann einmal quer durch. Orange Würfel zeigen, was noch fehlt. Zum Schluss Menü und Scan beenden, mit bloßen Händen: Handfläche zu dir drehen.',
+      'Geh langsam an den Wänden entlang und schau in den Raum, dann einmal quer durch. Am Boden siehst du, was schon reicht: grün ist gut, gelb halb, rot fehlt. Die orange Kugel zeigt, wohin du als Nächstes schauen sollst. Zum Schluss Menü und Scan beenden, mit bloßen Händen: Handfläche zu dir drehen.',
     );
   }
   private beendeScan(): void {
@@ -1024,7 +1170,7 @@ export class Kern {
     if (!s) return;
     this.scan = null;
     this.sende({ typ: 'scan', an: false });
-    this.maleLuecken([]);
+    this.maleStand(null);
     this.zeigeHinweis('');
     this.echt = s.vorherEcht;
     this.b.durchsicht(this.echt);
@@ -1039,30 +1185,52 @@ export class Kern {
   private stelleScan(m: ScanStand & { hinweis?: string }): void {
     if (!this.scan || !m.id) return;
     this.scan.stand = m;
-    this.maleLuecken(m.luecken);
+    this.maleStand(m);
     if (m.hinweis) this.sage(m.hinweis);
   }
-  /** Orange = noch nie fotografiert, gelb = erst aus ein oder zwei Richtungen. */
-  private maleLuecken(L: number[]): void {
-    const n = Math.floor(L.length / 4);
-    while (this.luecken.length < n)
-      this.luecken.push(
+  /** Der Boden zeigt, was schon gut aufgenommen ist, eine Kugel, wo man als Nächstes hinschauen soll. */
+  private maleStand(s: ScanStand | null): void {
+    const F = s?.flaeche ?? [],
+      n = F.length / 3;
+    while (this.fliesen.length < n)
+      this.fliesen.push(
         this.bau.knoten(
-          this.bau.netz('luecke', () =>
-            new Netz().kiste(-0.025, -0.025, -0.025, 0.025, 0.025, 0.025, [1, 1, 1]),
+          this.bau.netz('fliese', () =>
+            new Netz().kiste(-0.14, 0, -0.14, 0.14, 0.004, 0.14, [1, 1, 1]),
           ),
         ),
       );
-    this.luecken.forEach((id, i) => {
+    this.fliesen.forEach((id, i) => {
       if (i >= n) {
         this.b.farbe(id, 1, 1, 1, 0);
         return;
       }
-      const p = versetze(this.rig, [L[4 * i]! / 100, L[4 * i + 1]! / 100, L[4 * i + 2]! / 100]),
-        c = farbe(L[4 * i + 3] ? '#ffd23f' : '#ff7a2f');
-      this.b.matrix(id, lage(p[0], p[1], p[2], 0));
-      this.b.farbe(id, c[0], c[1], c[2], 1);
+      const p = versetze(this.rig, [F[3 * i]! / 100, 0.01, F[3 * i + 1]! / 100]),
+        g = F[3 * i + 2]!,
+        c = farbe(g >= 70 ? '#35c46a' : g >= 30 ? '#ffd23f' : '#ff5a3c');
+      this.b.matrix(id, lage(p[0], p[1], p[2], this.rig[3]!));
+      this.b.farbe(id, c[0], c[1], c[2], 0.55);
     });
+    if (!this.kugel)
+      this.kugel = this.bau.knoten(
+        this.bau.netz('ziel', () =>
+          new Netz().kugel(0, 0, 0, 0.06, 0.06, 0.06, [1, 0.55, 0.2], 16),
+        ),
+      );
+    // Beim selben Ziel bleiben, bis es erledigt ist, sonst springt die Kugel dauernd weiter.
+    const L = s?.luecken ?? [],
+      Z = Array.from({ length: L.length / 4 }, (_, i) => L.slice(4 * i, 4 * i + 4));
+    this.ziel =
+      Z.find(
+        (z) => this.ziel && z[0] === this.ziel[0] && z[1] === this.ziel[1] && z[2] === this.ziel[2],
+      ) ??
+      Z.find((z) => z[1]! > 20 && z[1]! < 230) ??
+      null;
+    this.b.farbe(this.kugel, 1, 1, 1, this.ziel ? 1 : 0);
+    if (this.ziel) {
+      const p = versetze(this.rig, [this.ziel[0]! / 100, this.ziel[1]! / 100, this.ziel[2]! / 100]);
+      this.b.matrix(this.kugel, lage(p[0], p[1], p[2]));
+    }
   }
   private gehScan(dt: number, e: Float32Array): void {
     const s = this.scan!;
@@ -1080,12 +1248,14 @@ export class Kern {
     this.handImBild = davor ? this.handImBild + dt : 0;
     if (!davor && s.lauf.bild(dt, [e[0]!, e[1]!, e[2]!], [e[3]!, e[4]!, e[5]!, e[6]!]))
       this.b.foto('scan');
+    // Was man gerade gesagt hat, geht vor.
+    if (this.hinweisBis) return;
     this.zeigeHinweis(
       this.handImBild > 1.5 && this.hm.hand < 0
         ? 'Nimm die Hände aus dem Bild, dann geht es weiter.'
         : s.lauf.hastig > 0.7
           ? 'Etwas langsamer, sonst verwackelt es.'
-          : `Scan: ${s.stand.bilder} Bilder, ${Math.round(s.stand.anteil * 100)} % gesehen${s.stand.bilder >= VOLL ? '. Das reicht, du kannst beenden.' : ''}`,
+          : `Scan: ${s.stand.bilder} Bilder, ${Math.round(s.stand.anteil * 100)} % fertig. ${s.stand.bilder >= VOLL || s.stand.anteil > 0.85 ? 'Das reicht, du kannst beenden.' : !this.ziel ? '' : this.ziel[3] ? 'Schau die Kugel noch von einer anderen Stelle an.' : 'Schau zur orangen Kugel.'}`,
     );
   }
 
@@ -1242,6 +1412,7 @@ export class Kern {
         break;
       // Von der App: Der Nullpunkt der Brille hat sich verschoben.
       case 'neuerRaum':
+        this.platz = null;
         this.rundgang.neuerRaum();
         this.scan?.lauf.neuerRaum();
         this.sende({ typ: 'neuerLauf' });
@@ -1261,7 +1432,7 @@ export class Kern {
         break;
       case 'gehoert':
         this.zeigeHinweis(`Du: ${s('text')}`);
-        this.hinweisBis = this.zeit + 5;
+        this.hinweisBis = this.zeit + 9;
         break;
       case 'gehe':
         this.schicke(s('ort'));
@@ -1459,23 +1630,18 @@ export class Kern {
         this.schauen = null;
         this.sage('Danke, ich sehe es mir an.');
       } else {
-        this.redetMit = true;
-        this.b.mikrofon(true);
-        this.zeigeHinweis('Ich höre zu …');
-        this.krabbe.blick = [this.kopf[0], this.kopf[2]];
+        this.sprich();
       }
     }
-    if (los(1, 12) && this.redetMit) {
-      this.redetMit = false;
-      this.b.mikrofon(false);
-      this.zeigeHinweis('Moment …');
-      this.hinweisBis = this.zeit + 12;
-    }
+    if (los(1, 12)) this.sprichEnde();
+    this.gehAuto(dt);
+    this.gehSchutz(e);
 
     if (this.einmessen) {
       if (neu(1, 8)) this.messe(R.roh);
     } else if (this.scan || this.hm.hand >= 0) this.zeige({ ...R, an: false }, false);
-    else this.zeige(R, neu(1, 8));
+    else this.zeige(R, this.finger[1]!.da ? this.handKlick : neu(1, 8));
+    this.handKlick = false;
 
     this.gehHaende(dt, e);
     if (this.scan) this.gehScan(dt, e);
@@ -1521,18 +1687,25 @@ export class Kern {
         v = 1.7 * dt,
         dx = (L.sx * Math.cos(g) + L.sy * Math.sin(g)) * v,
         dz = (-L.sx * Math.sin(g) + L.sy * Math.cos(g)) * v;
-      const [x, , z] = this.kopf,
-        fest = !this.laufflaeche.begehbar(x, z);
-      if (fest || this.laufflaeche.begehbar(x + dx, z)) this.rig[0]! += dx;
-      if (fest || this.laufflaeche.begehbar(x, z + dz)) this.rig[2]! += dz;
+      this.schiebe(dx, dz);
     }
     if (Math.abs(R.sx) > 0.7 && Math.abs(this.vorher[1]![10]!) <= 0.7) {
-      this.rig[3]! -= Math.sign(R.sx) * (Math.PI / 6);
       this.gelaufen = true;
-      const n = this.inWelt([e[0]!, e[1]!, e[2]!]);
-      this.rig[0]! += this.kopf[0] - n[0];
-      this.rig[2]! += this.kopf[2] - n[2];
+      this.drehe(-Math.sign(R.sx) * (Math.PI / 6), e);
     }
+  }
+  private schiebe(dx: number, dz: number): void {
+    const [x, , z] = this.kopf,
+      fest = !this.laufflaeche.begehbar(x, z);
+    if (fest || this.laufflaeche.begehbar(x + dx, z)) this.rig[0]! += dx;
+    if (fest || this.laufflaeche.begehbar(x, z + dz)) this.rig[2]! += dz;
+  }
+  /** Um den eigenen Kopf drehen. */
+  private drehe(um: number, e: Float32Array): void {
+    this.rig[3]! += um;
+    const n = this.inWelt([e[0]!, e[1]!, e[2]!]);
+    this.rig[0]! += this.kopf[0] - n[0];
+    this.rig[2]! += this.kopf[2] - n[2];
   }
   /** Zeigen mit der rechten Hand: Schilder, Spiele, Schränke, Krabbe. */
   private zeige(R: Hand, klick: boolean): void {

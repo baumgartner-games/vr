@@ -1,5 +1,5 @@
 import type { V3 } from './formen';
-import { aufTafel, HandMenue, SPITZE, type Finger } from './haende';
+import { aufTafel, HandMenue, Lauscher, SPITZE, Zug, Zwick, type Finger } from './haende';
 
 const kopf: V3 = [0, 1.6, 0],
   weg: Finger = {
@@ -53,4 +53,49 @@ test('Tippen löst genau einmal aus, und nur von vorn', () => {
   expect(m.bild(0.011, [L, weg], kopf, 0.24, 0.3)).toBeNull();
   m.bild(0.011, [weg, weg], kopf, 0.24, 0.3);
   expect(m.bild(0.011, [L, weg], kopf, 0.24, 0.3)).toBe('auf');
+});
+
+test('Zwicken: Zeigefinger greift, Mittelfinger spricht, Faust tut nichts', () => {
+  const f = (z: number, m: number): Finger => ({
+      da: true,
+      q: [0, 0, 0, 1],
+      punkte: Array.from({ length: 26 }, (_, i) => [i === 10 ? z : i === 15 ? m : 0, 0, 0] as V3),
+    }),
+    art = (z: number, m: number): string | null => {
+      const x = new Zwick();
+      x.bild(0.01, f(z, m), true);
+      return x.an;
+    };
+  expect([art(0.01, 0.05), art(0.05, 0.01), art(0.01, 0.01), art(0.06, 0.06)]).toEqual([
+    'greifen',
+    'sprechen',
+    null,
+    null,
+  ]);
+});
+
+test('Ziehen liefert den Weg der Hand, zwei Hände drehen', () => {
+  const z = new Zug();
+  z.bild([null, [0, 1, 0]]);
+  expect(z.bild([null, [0, 1, 0.1]])).toEqual({ x: 0, z: 0.1, dreh: 0 });
+  z.bild([null, null]);
+  expect(z.weit).toBe(0);
+  z.bild([
+    [-0.2, 1, 0],
+    [0.2, 1, 0],
+  ]);
+  expect(
+    z.bild([
+      [-0.2, 1, 0.1],
+      [0.2, 1, -0.1],
+    ]).dreh,
+  ).toBeCloseTo(Math.atan2(0.1, 0.2));
+});
+
+test('Lauscher findet Satz und Pause', () => {
+  const l = new Lauscher(),
+    E: (string | null)[] = [];
+  for (let i = 0; i < 300; i++) E.push(l.bild(0.01, i > 80 && i < 180 ? 0.08 : 0.003));
+  expect(E.filter(Boolean)).toEqual(['los', 'ende']);
+  expect(E.indexOf('los')).toBeLessThan(100);
 });

@@ -30,6 +30,6 @@ describe('Raum scannen', () => {
     expect(a.stand([0, 1.6, 0]).luecken).toEqual([15, 165, -195, 1]);
     a.messe(wand, von(0.4));
     a.messe(wand, von(-0.4));
-    expect(a.stand([0, 1.6, 0])).toEqual({ luecken: [], anteil: 1 });
+    expect(a.stand([0, 1.6, 0])).toMatchObject({ luecken: [], anteil: 1 });
   });
 });

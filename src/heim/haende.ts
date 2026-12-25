@@ -32,6 +32,101 @@ export function aufTafel(l: Lage, p: V3): V3 {
   return [mal(d, [a, 0, -b]), mal(d, [b * s, c, a * s]), mal(d, [b * c, -s, a * c])];
 }
 
+/**
+ * Zwicken mit bloßer Hand: Daumen an Zeigefinger = greifen, Daumen an Mittelfinger = sprechen. Eigene Rechnung statt
+ * der Gesten der Plattform, damit Browser und App sich gleich verhalten.
+ */
+export class Zwick {
+  an: 'greifen' | 'sprechen' | null = null;
+  seit = 0;
+  bild(dt: number, f: Finger, frei: boolean): void {
+    const weite = (j: number): number => Math.hypot(...minus(f.punkte[5]!, f.punkte[j]!)),
+      z = weite(10),
+      m = weite(15);
+    this.seit += dt;
+    if (!f.da || !frei) {
+      this.an = null;
+      return;
+    }
+    if (this.an) {
+      if ((this.an === 'greifen' ? z : m) > 0.035) this.an = null;
+      return;
+    }
+    // Der andere Finger muss deutlich weiter weg sein, sonst ist es eine Faust.
+    if (z < 0.018 && m > 0.032) this.an = 'greifen';
+    else if (m < 0.018 && z > 0.032) this.an = 'sprechen';
+    if (this.an) this.seit = 0;
+  }
+}
+
+/**
+ * Laufen mit den Händen: Luft greifen und sich heranziehen, wie an einem Seil. Mit beiden Händen gegriffen dreht man die
+ * Wohnung wie ein Lenkrad. Orte im Raum der Brille, geliefert wird Verschiebung (x, z, dort) und Drehung.
+ */
+export class Zug {
+  /** Gezogene Strecke seit dem Zugreifen: Darunter war es ein Tippen und kein Zug. */
+  weit = 0;
+  private vor: (V3 | null)[] = [null, null];
+  private winkel: number | null = null;
+  bild(H: (V3 | null)[]): { x: number; z: number; dreh: number } {
+    const o = { x: 0, z: 0, dreh: 0 },
+      [a, b] = H as [V3 | null, V3 | null],
+      [c, d] = this.vor as [V3 | null, V3 | null];
+    if (!a && !b) this.weit = 0;
+    if (a && b) {
+      const w = Math.atan2(b[0] - a[0], b[2] - a[2]);
+      if (this.winkel !== null) {
+        const e = w - this.winkel;
+        o.dreh = Math.atan2(Math.sin(e), Math.cos(e));
+      }
+      this.winkel = w;
+    } else this.winkel = null;
+    let n = 0;
+    for (const [p, q] of [
+      [a, c],
+      [b, d],
+    ] as const)
+      if (p && q) {
+        o.x += p[0] - q[0];
+        o.z += p[2] - q[2];
+        n++;
+      }
+    if (n) {
+      o.x /= n;
+      o.z /= n;
+    }
+    this.weit += Math.hypot(o.x, o.z) + Math.abs(o.dreh) * 0.2;
+    this.vor = [a, b];
+    return o;
+  }
+}
+
+/** Hört selbst, wann jemand spricht. `an` heißt: Es wird gerade gesprochen. */
+export class Lauscher {
+  an = false;
+  private grund = 0.004;
+  private laut = 0;
+  private leise = 0;
+  /** `p`: Lautstärke 0 bis 1. Liefert 'los' beim ersten Wort und 'ende' nach der Sprechpause. */
+  bild(dt: number, p: number): 'los' | 'ende' | null {
+    const viel = p > Math.max(0.012, this.grund * 3.5);
+    // Das Grundrauschen sinkt schnell und steigt langsam, damit ein langer Satz nicht dazu wird.
+    this.grund += (p - this.grund) * Math.min(1, dt * (p < this.grund ? 3 : 0.05));
+    this.laut = viel ? this.laut + dt : Math.max(0, this.laut - 2 * dt);
+    this.leise = viel ? 0 : this.leise + dt;
+    if (!this.an && this.laut > 0.15) {
+      this.an = true;
+      return 'los';
+    }
+    if (this.an && this.leise > 0.9) {
+      this.an = false;
+      this.laut = 0;
+      return 'ende';
+    }
+    return null;
+  }
+}
+
 export class HandMenue {
   /** Hand, an der das Menü hängt (0 links, 1 rechts), sonst −1. */
   hand = -1;
