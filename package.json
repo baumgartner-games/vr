@@ -1,7 +1,7 @@
 {
   "name": "baumgartner-vr",
   "private": true,
-  "version": "0.1.339",
+  "version": "0.1.340",
   "type": "module",
   "description": "WebXR playground: hub world, world/game selection and experimental VR prototypes.",
   "scripts": {
@@ -24,8 +24,7 @@
     "icons": "node tools/icons.mjs",
     "perf:worlds": "node tools/perf-worlds.mjs",
     "perf:haunting": "node tools/perf-haunting-vr.mjs",
-    "renderhost": "node tools/renderhost.mjs",
-    "heim": "node tools/heim/server.mjs"
+    "renderhost": "node tools/renderhost.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.20.0",
@@ -39,7 +38,6 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
-    "@sparkjsdev/spark": "^2.4.0",
     "@types/jest": "^30.0.0",
     "@types/node": "^26.4.1",
     "@types/three": "^0.185.0",
