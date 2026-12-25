@@ -9,7 +9,7 @@ Schritte werden übersprungen, `splat.ply` ist das Ergebnis.
 Werkzeuge liegen in Zuhause-Daten/splat: `venv` (torch, lightglue, opencv), `venv-karte` (pycolmap, scipy) und
 `brush/brush_app`. Zwei Umgebungen, weil torch und pycolmap je ihr eigenes libomp mitbringen und sich abschießen.
 """
-import itertools, json, math, os, subprocess, sys, time
+import itertools, json, math, os, subprocess, sys, time, shutil
 from pathlib import Path
 
 WERK = Path(os.environ.get("SPLAT_WERK", Path.home() / "Documents/Zuhause-Daten/splat"))
@@ -273,14 +273,18 @@ def karte_scan(o: Path, L):
         # Auch Bilder von vor dem Absetzen der Brille kommen so in denselben Raum.
         for i in r.images.values():
             if i.has_pose and not (i.name in lage and lage[i.name][2]):
-                X = i.cam_from_world().rotation.matrix()
-                lage[i.name] = (s * D @ i.projection_center() + t, D @ X.T, True)
+                ort, dreh = s * D @ i.projection_center() + t, D @ i.cam_from_world().rotation.matrix().T
+                # Zwei ähnliche Ecken verwechselt: Dann hat die Brille recht.
+                if i.name in wahr and (np.linalg.norm(ort - wahr[i.name][0]) > .1 or Rotation.from_matrix(dreh @ wahr[i.name][1].T).magnitude() > np.radians(4)):
+                    continue
+                lage[i.name] = (ort, dreh, True)
         print(f"Stück mit {r.num_reg_images()} Bildern: {np.median(d) * 100:.1f} cm neben den Lagen der Brille, Fehler {r.compute_mean_reprojection_error():.2f} px", flush=True)
     frei = sum(v[2] for v in lage.values())
     if frei < len(lage) / 2:
         print("WARNUNG: Die Bilder passen kaum zusammen, es bleibt bei den gemessenen Lagen", flush=True)
     grob = o / "grob"
-    grob.mkdir(exist_ok=True)
+    shutil.rmtree(grob, ignore_errors=True)  # alte .bin gingen sonst vor den neuen .txt
+    grob.mkdir()
     Z = []
     for n, i in zip(namen, ids):
         if n in lage:
