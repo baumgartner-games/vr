@@ -95,6 +95,8 @@ _„in der App neuen Raum scannen drücken … Die Daten werden dann zum Mac ges
 - **Nur ein Video:** Auf `/splat` (Adresse in `adressen.txt`) hochladen, gleicher Weg ohne Lagen und Tiefe. Ein Video
   kennt keine Meter: `aufrichten` legt den Boden waagerecht und nimmt 1,5 m Kamerahöhe an. Das Maß ist also geschätzt.
 - **Ansehen:** `/splat` am Rechner, Handy oder im Brillen-Browser (WebXR). Die native App zeigt noch keine Splats.
+  Auf der Quest mit LoD und höchstens 200.000 Splats, bei unter 60 Bildern/s weniger. Als Fenster wird nur bei
+  Änderungen gemalt: Vorher zog eine halbe Million Splats die ganze Brille auf 22 Bilder/s, jetzt sind es 72.
 - **`splat.py`:** `bilder`, `merkmale` (ALIKED und LightGlue auf der GPU), `karte` (pycolmap), `training` (Brush auf
   Metal, `SPLAT_SCHRITTE`, sonst 30000). Zwei Python-Umgebungen, weil torch und pycolmap je ein eigenes libomp
   mitbringen und zusammen abstürzen.

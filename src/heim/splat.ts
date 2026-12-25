@@ -19,20 +19,30 @@ const P = new URLSearchParams(location.hash.slice(1)),
   $ = (id: string): HTMLElement => document.getElementById(id)!,
   hole = (n: string): string => `/splat/${encodeURIComponent(n)}?k=${k}`;
 
+/** Die Quest schafft keine halbe Million Splats für zwei Augen. Dort zählt Flüssigkeit vor Schärfe. */
+const quest = /OculusBrowser/.test(navigator.userAgent);
 const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' }),
   szene = new THREE.Scene(),
   kamera = new THREE.PerspectiveCamera(70, 1, 0.05, 100),
   ich = new THREE.Group();
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(quest ? 0.75 : Math.min(devicePixelRatio, 2));
 renderer.xr.enabled = true;
+if (quest) {
+  renderer.xr.setFramebufferScaleFactor(0.7);
+  renderer.xr.setFoveation(1);
+}
+const spark = new SparkRenderer({
+  renderer,
+  onDirty: () => (neu = performance.now()),
+  ...(quest ? { lodSplatCount: 200_000, maxStdDev: Math.sqrt(5), minAlpha: 3 / 255 } : {}),
+});
+/** Zuletzt hat sich etwas geändert: Als Fenster wird nur dann gemalt, sonst ruckelt in der Brille alles mit. */
+let neu = 0,
+  letzte = '';
 document.body.prepend(renderer.domElement);
 szene.background = new THREE.Color('#10151e');
 ich.add(kamera);
-szene.add(
-  ich,
-  new SparkRenderer({ renderer }),
-  new THREE.HemisphereLight('#ffffff', '#b8b0a4', 2.6),
-);
+szene.add(ich, spark, new THREE.HemisphereLight('#ffffff', '#b8b0a4', 2.6));
 let gier = 0,
   nick = 0,
   augen = 1.55,
@@ -121,8 +131,36 @@ renderer.setAnimationLoop((t) => {
   }
   ich.position.y = boden;
   ich.rotation.y = gier;
+  if (renderer.xr.isPresenting) passeAn(dt);
+  else {
+    const jetzt = [
+      ich.position.x,
+      ich.position.z,
+      boden,
+      augen,
+      gier,
+      nick,
+      innerWidth,
+      innerHeight,
+    ].join();
+    if (jetzt !== letzte) neu = performance.now();
+    letzte = jetzt;
+    if (performance.now() - neu > 600) return;
+  }
   renderer.render(szene, kamera);
 });
+
+/** Zu langsam: weniger Splats, bis es flüssig ist. */
+let bilder = 0,
+  zeit = 0;
+function passeAn(dt: number): void {
+  bilder++;
+  zeit += dt;
+  if (zeit < 1.5) return;
+  if (bilder / zeit < 60 && quest)
+    spark.lodSplatCount = Math.max(50_000, (spark.lodSplatCount ?? 200_000) * 0.8);
+  bilder = zeit = 0;
+}
 
 /** Video vom Handy: hochladen, der Mac rechnet, danach steht der Raum hier in der Liste. */
 function hochladen(): void {
@@ -159,10 +197,11 @@ async function start(): Promise<void> {
   stelle(s.orte[0]!);
   for (const [i, t] of s.teile.entries()) {
     $('text').textContent = `Lädt ${i + 1} von ${s.teile.length} …`;
-    const m = new SplatMesh({ url: hole(t) });
+    const m = new SplatMesh({ url: hole(t), lod: quest });
     await m.initialized;
     splats.push(m);
     szene.add(m);
+    neu = performance.now();
   }
   $('text').textContent = s.titel;
   for (const o of s.orte) knopf(o.name, () => stelle(o));
@@ -195,6 +234,7 @@ async function zeigeModell(datei: string, an: boolean): Promise<void> {
   }
   if (modell) modell.visible = an;
   for (const m of splats) m.visible = !an;
+  neu = performance.now();
 }
 start().catch((e: unknown) => ($('text').textContent = `Das hat nicht geklappt: ${String(e)}`));
 // Für Bildvergleiche: Kamera frei setzen.
@@ -205,6 +245,7 @@ Object.assign(window, {
     renderer,
     szene,
     splats,
+    spark,
     stelle: (o: Szene['orte'][number], h = 1.55) => {
       augen = h;
       stelle(o);
