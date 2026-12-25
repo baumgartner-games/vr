@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import { emulateQuest, emulationRequested } from '../core/xrEmulator';
 import { fotoBuehne } from './fotoWeb';
-import { EINGABE, Kern, type Bemalung, type Buehne } from './kern';
+import { HANDDATEN } from './haende';
+import { EINGABE, HAENDE, Kern, type Bemalung, type Buehne } from './kern';
 
 const params = new URLSearchParams(location.search);
 const schluessel = new URLSearchParams(location.hash.slice(1)).get('k');
@@ -380,6 +381,21 @@ function eingabeXr(f: XRFrame): boolean {
   ein[29] = 1;
   for (const s of f.session.inputSources) {
     if (s.handedness === 'none') continue;
+    if (s.hand && f.getJointPose) {
+      // WebXR kennt die Handfläche nicht, der Ansatz des Mittelfingers liegt gleich daneben und ist gleich gedreht.
+      const h = HAENDE + (s.handedness === 'left' ? 0 : HANDDATEN),
+        G = [...s.hand.values()].map((j) => f.getJointPose!(j, raum));
+      if (G.length >= 25 && G.every(Boolean)) {
+        const q = G[10]!.transform.orientation,
+          m = G[11]!.transform.position,
+          n = G[10]!.transform.position;
+        ein.set([1, q.x, q.y, q.z, q.w, (m.x + n.x) / 2, (m.y + n.y) / 2, (m.z + n.z) / 2], h);
+        G.forEach((g, i) => {
+          const p = g!.transform.position;
+          if (i < 25) ein.set([p.x, p.y, p.z], h + 8 + 3 * i);
+        });
+      }
+    }
     const o = 7 + (s.handedness === 'left' ? 0 : 15),
       l = f.getPose(s.targetRaySpace, raum),
       g = s.gamepad;

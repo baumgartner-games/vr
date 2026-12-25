@@ -83,6 +83,15 @@ Geprüft mit einer nachgestellten Brille in einer gescannten Testszene (`apartme
 `ai-habitat/habitat_test_scenes`, CC BY-NC, nicht im Repository): nach der ersten Tür auf 6 bis 9 cm genau. Mit
 echter Brille auf dem Kopf noch offen, auch ob das Tiefenbild richtig herum steht.
 
+## Bloße Hände
+
+_„ein menü das mit mir rum fliegt … an meiner hand mit dem ich das antippen kann“_
+
+Handfläche zum Gesicht drehen: Das Menü schwebt neben dieser Hand mit, getippt wird mit dem Zeigefinger der anderen
+(`haende.ts`, Gelenke aus `XR_EXT_hand_tracking` oder WebXR). Ist der Finger nah, steht es still. Nach einem Tipp bleibt
+es zu, bis die Hand einmal weggedreht war. Beim Scan wird nicht fotografiert, solange Hände im Bild sind. Controller
+gehen weiter wie bisher (B oder Y).
+
 ## Raum scannen: Gaussian Splats
 
 _„in der App neuen Raum scannen drücken … Die Daten werden dann zum Mac gesendet“_

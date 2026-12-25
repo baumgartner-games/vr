@@ -23,6 +23,7 @@ import { BEISPIEL } from './beispiel';
 import { RC_AUTO } from './spiele';
 import { Foto, type FotoBuehne, type FotoKopf } from './foto';
 import { Rundgang, stand, versetze, type RundgangStand } from './rundgang';
+import { HANDDATEN, HandMenue, SPITZE, type Finger } from './haende';
 import { Scan, VOLL, type ScanStand } from './scan';
 
 /** Was jede Plattform können muss. */
@@ -94,8 +95,10 @@ export class Bau {
 /**
  * Eingabe je Bild, Lagen im Raum der Brille; Browser und App füllen dasselbe Feld: Kopf (Ort 3, Drehung 4), dann
  * je Hand (links, rechts) da (1, oder 0,5 = ohne sichtbaren Strahl), Lage 7, Abzug, Griff, Stick x, y, A/X, B/Y, Stick gedrückt.
+ * Ab `HAENDE` folgen bloße Hände, je `HANDDATEN` Werte (`haende.ts`).
  */
-export const EINGABE = 37;
+export const HAENDE = 37;
+export const EINGABE = HAENDE + 2 * HANDDATEN;
 const HAND = 15;
 interface Hand {
   an: boolean;
@@ -183,6 +186,16 @@ export class Kern {
   private spiele = new Map<string, Spiel>();
   private spielAn: Spiel | null = null;
   private menue: Schild | null = null;
+  private hm = new HandMenue();
+  private finger: Finger[] = [0, 1].map(() => ({
+    da: false,
+    q: [0, 0, 0, 1],
+    punkte: Array.from({ length: 26 }, () => [0, 0, 0] as V3),
+  }));
+  private gelenke: number[] = [];
+  private druck = 0;
+  private handGesehen = false;
+  private handImBild = 0;
   private brett: Schild | null = null;
   private blase: Schild | null = null;
   private blaseBis = 0;
@@ -224,6 +237,12 @@ export class Kern {
         new Netz().kugel(0, 0, 0, 0.012, 0.012, 0.012, [1, 0.85, 0.3], 10),
       ),
     );
+    this.druck = this.bau.knoten(
+      this.bau.netz('druck', () =>
+        new Netz().kiste(-0.5, -0.5, 0, 0.5, 0.5, 0.002, [1, 0.62, 0.38]),
+      ),
+    );
+    this.b.farbe(this.druck, 1, 1, 1, 0);
     this.schatten = this.bau.knoten(
       this.bau.netz('schatten', () =>
         new Netz().kugel(0, 0, 0, 0.2, 0.001, 0.15, [0.1, 0.07, 0.05], 20),
@@ -482,8 +501,8 @@ export class Kern {
 
   // --- Menü ---------------------------------------------------------------------
 
-  private oeffneMenue(): void {
-    const E: [string, () => void][] = [
+  private oeffneMenue(anHand = false): void {
+    let E: [string, () => void][] = [
       [
         this.echt ? 'Virtuelle Wohnung' : 'Echte Wohnung (Kamera)',
         () => {
@@ -567,7 +586,10 @@ export class Kern {
           },
         ],
       );
+    // An der Hand ist wenig Platz, und Einmessen braucht einen Controller.
+    if (anHand) E = E.filter(([t]) => !/einmessen|im Browser/.test(t)).slice(0, 8);
     const H = 62,
+      B = anHand ? 0.25 : 0.62,
       py = 84 + E.length * H,
       w: Bemalung = {
         px: 512,
@@ -582,9 +604,9 @@ export class Kern {
     });
     const g = this.kopfGier(),
       d = 0.95,
-      h = (0.62 * py) / 512;
+      h = (B * py) / 512;
     this.menue = this.schild(
-      0.62,
+      B,
       h,
       w,
       [
@@ -606,9 +628,12 @@ export class Kern {
         tu();
       },
     }));
+    if (!anHand && this.hm.hand >= 0) this.hm.zu();
     this.maleKarte();
   }
   private schliesseMenue(): void {
+    this.b.farbe(this.druck, 1, 1, 1, 0);
+    if (this.hm.hand >= 0) this.hm.zu();
     if (this.menue) {
       this.menue.an = false;
       this.b.farbe(this.menue.id, 1, 1, 1, 0);
@@ -618,6 +643,91 @@ export class Kern {
   menueKnopf(): void {
     if (this.menue?.an) this.schliesseMenue();
     else this.oeffneMenue();
+  }
+  /** Bloße Hände: zeichnen, Menü an der Handfläche, Tippen mit dem anderen Zeigefinger. */
+  private gehHaende(dt: number, e: Float32Array): void {
+    if (e.length < EINGABE) return;
+    this.finger.forEach((f, i) => {
+      const o = HAENDE + i * HANDDATEN,
+        g = this.rig[3]! / 2,
+        s = Math.sin(g),
+        c = Math.cos(g),
+        [x, y, z, w] = [e[o + 1]!, e[o + 2]!, e[o + 3]!, e[o + 4]!];
+      f.da = e[o]! > 0;
+      if (!f.da) return;
+      f.q = [c * x + s * z, c * y + s * w, c * z - s * x, c * w - s * y];
+      for (let j = 0; j < 26; j++)
+        f.punkte[j] = this.inWelt([e[o + 5 + 3 * j]!, e[o + 6 + 3 * j]!, e[o + 7 + 3 * j]!]);
+    });
+    if (!this.handGesehen && this.finger.some((f) => f.da)) {
+      this.handGesehen = true;
+      this.zeigeHinweis(
+        'Dreh eine Handfläche zu dir, dann kommt das Menü. Tippe mit dem Zeigefinger der anderen Hand.',
+      );
+      this.hinweisBis = this.zeit + 12;
+    }
+    this.maleHaende();
+    // Ein Menü, das per Knopf oder vom Mac kam, bleibt frei im Raum stehen.
+    if (this.menue?.an && this.hm.hand < 0) return;
+    const M = this.menue,
+      r = this.hm.bild(dt, this.finger, this.kopf, M?.b ?? 0.25, M?.h ?? 0.3);
+    if (r === 'auf') this.oeffneMenue(true);
+    if (r === 'zu') this.schliesseMenue();
+    if (this.hm.hand < 0 || !this.menue) return;
+    const m = this.menue,
+      l = this.hm.lage,
+      t = this.hm.zeigt,
+      k =
+        t &&
+        m.knoepfe.find(
+          (q) =>
+            t.u * m.px >= q.x &&
+            t.u * m.px <= q.x + q.b &&
+            t.w * m.py >= q.y - 4 &&
+            t.w * m.py <= q.y + q.h + 4,
+        );
+    this.b.matrix(m.id, lage(l.ort[0], l.ort[1], l.ort[2], l.gier, l.nick));
+    this.b.farbe(this.druck, 1, 1, 1, k ? 1 : 0);
+    if (k) {
+      const x = ((k.x + 7) / m.px - 0.5) * m.b,
+        y = (0.5 - (k.y + k.h / 2) / m.py) * m.h,
+        [a, b] = [Math.cos(l.gier), Math.sin(l.gier)],
+        [c, s] = [Math.cos(l.nick), Math.sin(l.nick)],
+        z = 0.002;
+      this.b.matrix(
+        this.druck,
+        lage(
+          l.ort[0] + a * x + b * s * y + b * c * z,
+          l.ort[1] + c * y - s * z,
+          l.ort[2] - b * x + a * s * y + a * c * z,
+          l.gier,
+          l.nick,
+          0,
+          (14 / m.px) * m.b,
+          (k.h / m.py) * m.h,
+          1,
+        ),
+      );
+    }
+    if (r === 'tipp' && k) k.tu();
+  }
+  /** In der virtuellen Wohnung die ganze Hand, im Kamerabild nur die Fingerspitze, die gerade tippt. */
+  private maleHaende(): void {
+    if (!this.gelenke.length) {
+      if (!this.finger.some((f) => f.da)) return;
+      const n = this.bau.netz('gelenk', () =>
+        new Netz().kugel(0, 0, 0, 0.008, 0.008, 0.008, [0.95, 0.72, 0.6], 8),
+      );
+      this.gelenke = Array.from({ length: 52 }, () => this.bau.knoten(n));
+    }
+    this.gelenke.forEach((id, i) => {
+      const h = i < 26 ? 0 : 1,
+        j = i % 26,
+        f = this.finger[h]!,
+        da = f.da && (this.echt ? j === SPITZE && this.hm.hand === 1 - h : true);
+      this.b.farbe(id, 1, 1, 1, da ? 1 : 0);
+      if (da) this.b.matrix(id, lage(...f.punkte[j]!));
+    });
   }
   komm(): void {
     const g = this.kopfGier(),
@@ -766,7 +876,7 @@ export class Kern {
   private maleKarte(): void {
     const R = this.rundgang,
       M = this.menue;
-    if (!M?.an || !R.plan) {
+    if (!M?.an || !R.plan || this.hm.hand >= 0) {
       if (this.karte) this.b.farbe(this.karte.id, 1, 1, 1, 0);
       return;
     }
@@ -906,7 +1016,7 @@ export class Kern {
     this.stelleTiefe();
     this.sende({ typ: 'scan', an: true });
     this.sage(
-      'Geh langsam an den Wänden entlang und schau in den Raum, dann einmal quer durch. Orange Würfel zeigen, was noch fehlt. Zum Schluss Menü und Scan beenden.',
+      'Geh langsam an den Wänden entlang und schau in den Raum, dann einmal quer durch. Orange Würfel zeigen, was noch fehlt. Zum Schluss Menü und Scan beenden, mit bloßen Händen: Handfläche zu dir drehen.',
     );
   }
   private beendeScan(): void {
@@ -960,11 +1070,22 @@ export class Kern {
       this.zeigeHinweis('Scan wartet, der Mac ist gerade nicht da.');
       return;
     }
-    if (s.lauf.bild(dt, [e[0]!, e[1]!, e[2]!], [e[3]!, e[4]!, e[5]!, e[6]!])) this.b.foto('scan');
+    // Hände vor der Kamera landen sonst als Schmierer im Raum.
+    const v = drehe(this.kopfQ, [0, 0, -1]),
+      davor = this.finger.some((f) => {
+        const p = f.punkte[0]!,
+          d = [p[0] - this.kopf[0], p[1] - this.kopf[1], p[2] - this.kopf[2]] as const;
+        return f.da && d[0] * v[0] + d[1] * v[1] + d[2] * v[2] > 0.68 * Math.hypot(...d);
+      });
+    this.handImBild = davor ? this.handImBild + dt : 0;
+    if (!davor && s.lauf.bild(dt, [e[0]!, e[1]!, e[2]!], [e[3]!, e[4]!, e[5]!, e[6]!]))
+      this.b.foto('scan');
     this.zeigeHinweis(
-      s.lauf.hastig > 0.7
-        ? 'Etwas langsamer, sonst verwackelt es.'
-        : `Scan: ${s.stand.bilder} Bilder, ${Math.round(s.stand.anteil * 100)} % gesehen${s.stand.bilder >= VOLL ? '. Das reicht, du kannst beenden.' : ''}`,
+      this.handImBild > 1.5 && this.hm.hand < 0
+        ? 'Nimm die Hände aus dem Bild, dann geht es weiter.'
+        : s.lauf.hastig > 0.7
+          ? 'Etwas langsamer, sonst verwackelt es.'
+          : `Scan: ${s.stand.bilder} Bilder, ${Math.round(s.stand.anteil * 100)} % gesehen${s.stand.bilder >= VOLL ? '. Das reicht, du kannst beenden.' : ''}`,
     );
   }
 
@@ -1353,8 +1474,10 @@ export class Kern {
 
     if (this.einmessen) {
       if (neu(1, 8)) this.messe(R.roh);
-    } else this.zeige(R, neu(1, 8));
+    } else if (this.scan || this.hm.hand >= 0) this.zeige({ ...R, an: false }, false);
+    else this.zeige(R, neu(1, 8));
 
+    this.gehHaende(dt, e);
     if (this.scan) this.gehScan(dt, e);
     else this.gehRundgang(dt, e);
     this.foto?.bild(dt, this.kopf);
