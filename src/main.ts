@@ -4,6 +4,7 @@ import { detectFlatRole, detectXRSupport } from './core/device';
 import { emulateQuest, emulationRequested } from './core/xrEmulator';
 import { normalizeRoomCode } from './net/room';
 import type { App } from './core/App';
+import { startDeviceSync } from './core/deviceSync';
 import type { NetPanel } from './ui/NetPanel';
 import { playerPosture, savePlayerPosture, type Posture } from './core/posture';
 import {
@@ -406,9 +407,9 @@ let headset = false;
 
 // **`?xr=sim`**: erst die nachgestellte Quest einsetzen, dann fragen — dann
 // meldet sich eine Brille, und alles läuft wie mit einer (`core/xrEmulator.ts`).
-void (
-  // `?renderhost=`: der Mac als Grafikkarte der Brille (`remote/renderHost.ts`) —
-  // die nachgestellte Brille ohne DevUI und Layers, ihre Pose kommt aus dem Netz.
+void // `?renderhost=`: der Mac als Grafikkarte der Brille (`remote/renderHost.ts`) —
+// die nachgestellte Brille ohne DevUI und Layers, ihre Pose kommt aus dem Netz.
+(
   renderHostRequested || emulationRequested(window.location.search)
     ? emulateQuest(renderHostRequested).catch((error: unknown) =>
         console.warn('[xr] Emulator fehlt', error),
@@ -919,6 +920,23 @@ enterButton.addEventListener('click', () => {
 // Dasselbe Menü wie im Spiel, schon auf der Startseite: Welten, Bewegung,
 // Aussehen, Grafik — als Seite (`ui/PageMenu.ts`), weil hier keine Brille auf ist.
 landingMenu.addEventListener('click', () => withApp((ready) => ready.toggleMenu()));
+
+// **Welten und Hexland-Stände auf allen Geräten** (`core/deviceSync.ts`). Kommt
+// etwas Neues, während die App schon geholt ist, hat sie womöglich den alten
+// Stand geladen — dann lädt die Startseite einmal neu, solange noch niemand spielt.
+const deviceSync = startDeviceSync(
+  () => !landing.hidden && !landing.classList.contains('is-hiding'),
+  () => {
+    if (!appPending) return;
+    window.setTimeout(() => {
+      if (!landing.hidden && !landing.classList.contains('is-hiding')) window.location.reload();
+    }, 1200);
+  },
+);
+if (deviceSync) {
+  document.querySelector('#device-sync')?.append(deviceSync.view());
+  void deviceSync.sync();
+}
 
 // **Die Seite am Gamepad** (`ui/padNav.ts`): ☰ macht überall das Menü auf —
 // auf der Startseite wie im Spiel —, und die Startseite selbst ist mit

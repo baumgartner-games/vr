@@ -8,6 +8,7 @@ import {
 import { worldFileName } from './worldFile';
 import { WORLD_ALIASES, WORLD_REBUILT } from '../index';
 import type { GridPlan } from './gridPlan';
+import { deviceSyncChanged } from '../../core/deviceChanges';
 
 /**
  * **Wo eine gebaute Welt liegt** — im Browser, und auf der Festplatte, wenn
@@ -49,10 +50,19 @@ export function keepWorld(id: string, plan: GridPlan, meta: WorldMeta = {}): boo
   try {
     const file = writeWorld(plan, { world: id, ...meta });
     window.localStorage.setItem(worldKey(id), JSON.stringify(file));
+    deviceSyncChanged();
     return true;
   } catch {
     return false;
   }
+}
+
+/**
+ * **Der Inhalt einer Welt ohne Schreibzeit** — zum Vergleichen: Zwei gleiche
+ * Texte heißen, seitdem hat niemand etwas geändert (`GridWorld.saveWorld`).
+ */
+export function worldContent(id: string, plan: GridPlan, meta: WorldMeta = {}): string {
+  return JSON.stringify(writeWorld(plan, { world: id, ...meta, saved: '' }));
 }
 
 /**
@@ -124,6 +134,7 @@ export function hasStoredWorld(id: string): boolean {
 export function forgetWorld(id: string): void {
   try {
     window.localStorage.removeItem(worldKey(id));
+    deviceSyncChanged();
   } catch {
     // Kein Speicher, also auch nichts zu vergessen.
   }
