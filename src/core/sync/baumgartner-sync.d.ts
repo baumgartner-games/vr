@@ -1,3 +1,4 @@
+// Quelle: https://github.com/baumgartner-software/baumgartner-sync. Nur dort ändern. In den Projekten liegen Kopien, neu holen mit holen.mjs (siehe README).
 export const CLIENT_ID: string;
 export type SyncValue = number | string;
 export class SyncError extends Error { constructor(code: string, detail?: string); code: string }
