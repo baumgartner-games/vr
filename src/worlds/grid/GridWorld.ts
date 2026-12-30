@@ -27,6 +27,7 @@ import {
   forgetWorld,
   hasStoredWorld,
   keepWorld,
+  worldContent,
   pickWorld,
   storedWorld,
 } from './worldStore';
@@ -2900,6 +2901,12 @@ export abstract class GridWorld extends PortalWorld {
     // **Der Tageslauf dieser Welt** (`core/dayClock.ts`) — gespeichert, sonst
     // ihr Standard (`dayDefaults`); _Vom Spiel_ fragt sie selbst (`dayDriver`).
     dayClock.load(stored?.day, this, this.dayDefaults(), this.dayDriver());
+    if (this.grid)
+      this.savedContent = worldContent(this.worldId(), this.grid, {
+        name: this.worldName(),
+        lamps: this.lampFile(),
+        day: this.dayFile(),
+      });
     this.stopDay = dayClock.onChange(() => {
       this.lampSaveAt = performance.now() + LAMP_SAVE_DELAY * 1000;
       this.context?.refreshWorldMenu();
@@ -3109,6 +3116,9 @@ export abstract class GridWorld extends PortalWorld {
     };
   }
 
+  /** Der Inhalt beim Betreten bzw. nach dem letzten Speichern (`worldContent`). */
+  private savedContent = '';
+
   /** Abmelden vom Lampenbuch. */
   private stopLamps: (() => void) | null = null;
   /** Wann nach einer Änderung an den Lampen gespeichert wird (`performance.now`) — 0: nichts offen. */
@@ -3124,11 +3134,14 @@ export abstract class GridWorld extends PortalWorld {
     const plan = this.grid;
     if (!plan || this.storeClosed) return false;
     this.lampSaveAt = 0;
-    const ok = keepWorld(this.worldId(), plan, {
-      name: this.worldName(),
-      lamps: this.lampFile(),
-      day: this.dayFile(),
-    });
+    const meta = { name: this.worldName(), lamps: this.lampFile(), day: this.dayFile() };
+    // **Von selbst wird nur gespeichert, was sich geändert hat.** Sonst legte
+    // schon das Betreten einen Stand an, und der verdrängte beim Abgleich
+    // (`core/deviceSync.ts`) die gebaute Welt eines anderen Geräts.
+    const content = worldContent(this.worldId(), plan, meta);
+    if (quiet && content === this.savedContent) return true;
+    const ok = keepWorld(this.worldId(), plan, meta);
+    if (ok) this.savedContent = content;
     if (!quiet) {
       this.announce(ok ? 'Welt gespeichert' : 'Kein Speicher da — nimm den Export');
     }

@@ -2054,3 +2054,20 @@ Balken stand still, während die Restzeit ihre letzte Zahl behielt. Genau das
 war der Anlass, die Fehlschläge **schon im Lauf** in die Zeile zu schreiben
 („… · 12 Dateien kamen nicht an") und nicht erst am Ende: Ein Balken, der
 steht, während daneben eine Restzeit steht, ist sonst nicht zu deuten.
+
+## Abgleich zwischen Geräten
+
+Gebaute Welten und die Stände von Hexland gleicht die Seite auf Wunsch über das
+eigene Google Drive ab (`core/deviceSync.ts`, Baustein in `core/sync/`, Google
+Projekt `baumgartner-sync`). Kein Server, versteckter App-Ordner. Der Knopf
+steht auf der Startseite, _Abmelden_ unter Menü → Einstellungen → _Alle Geräte_.
+
+- **Übernommen wird nur auf der Startseite**: Eine offene Welt hält ihren Stand
+  im Kopf und schriebe ihn über den geholten. War die App schon geholt, lädt die
+  Startseite einmal neu.
+- **Ein Stand zurück** liegt unter `abgleich-vorher:<Schlüssel>`.
+- **Von selbst wird nur gespeichert, was sich geändert hat**
+  (`GridWorld.saveWorld`): Sonst legte schon das Betreten einen Stand an und
+  verdrängte die gebaute Welt eines anderen Geräts.
+- Wer einen neuen Spielstand abgleichen will, nimmt seinen Schlüssel in `KEYS`
+  auf und ruft nach dem Speichern `deviceSyncChanged()`.

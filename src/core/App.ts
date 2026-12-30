@@ -28,6 +28,7 @@ import { PageMenu } from '../ui/PageMenu';
 import { padNav } from '../ui/padNav';
 import { ControlHints, hintsOn, setHintsOn } from '../ui/ControlHints';
 import { WorldLoader } from '../ui/WorldLoader';
+import { deviceSyncMenu } from './deviceSync';
 import { WorldWelcome, setWelcomeOn, welcomeOn } from '../ui/WorldWelcome';
 import { XRGuide } from '../ui/XRGuide';
 import { introKeys } from './worldIntro';
@@ -1672,6 +1673,9 @@ export class App {
       this.appearanceMenu(),
       this.graphicsMenu(),
       this.audioMenu(),
+      ...deviceSyncMenu(() => {
+        this.menuDirty = true;
+      }),
       ...this.helpLinks(),
       ...this.worldMenu,
     ];

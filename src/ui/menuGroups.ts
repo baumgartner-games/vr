@@ -205,6 +205,7 @@ export const MENU_PLACEMENT: readonly MenuPlacement[] = [
   { match: 'move', group: 'einstellungen' },
   { match: 'gfx', group: 'einstellungen' },
   { match: 'audio', group: 'einstellungen' },
+  { match: 'sync', group: 'einstellungen' },
   { match: 'settings', group: 'einstellungen', label: 'Hände & Greifen' },
 
   { match: 'input', group: 'hilfe' },

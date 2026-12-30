@@ -1,3 +1,4 @@
+import { deviceSyncChanged } from '../../core/deviceChanges';
 import * as THREE from 'three';
 import { FurnishedWorld } from '../grid/FurnishedWorld';
 import { GridPlan } from '../grid/gridPlan';
@@ -4204,6 +4205,7 @@ function clampSetup(key: keyof HexSetup, value: number): number {
 function writeSave(text: string, mode: HexMode): void {
   try {
     localStorage.setItem(SAVE_KEY[mode], text);
+    deviceSyncChanged();
   } catch {
     // Kein Speicher (privates Fenster): Dann gilt das Spiel eben nur bis zum Neuladen.
   }
