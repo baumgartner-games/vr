@@ -42,24 +42,24 @@
     <title>Baumgartner VR</title>
     <meta name="description" content="WebXR Spielwiese: Hub-Welt, Weltenauswahl und experimentelle VR-Prototypen." />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ctext y='26' font-size='26'%3E%F0%9F%8C%80%3C/text%3E%3C/svg%3E" />
-    <script type="module" crossorigin src="/vr/assets/main-D1T20mLN.js"></script>
+    <script type="module" crossorigin src="/vr/assets/main-Ce-JM6lK.js"></script>
     <link rel="modulepreload" crossorigin href="/vr/assets/modulepreload-polyfill-B5Qt9EMX.js">
     <link rel="modulepreload" crossorigin href="/vr/assets/preload-helper-OApiy4GD.js">
     <link rel="modulepreload" crossorigin href="/vr/assets/three-Dj-PijxP.js">
     <link rel="modulepreload" crossorigin href="/vr/assets/xrEmulator-Cv5Ybg9n.js">
-    <link rel="modulepreload" crossorigin href="/vr/assets/Audio-DvCet6AP.js">
-    <link rel="modulepreload" crossorigin href="/vr/assets/menuGroups-3hh0JsK4.js">
+    <link rel="modulepreload" crossorigin href="/vr/assets/Audio-CXgPNeOP.js">
+    <link rel="modulepreload" crossorigin href="/vr/assets/ScreenMessage-Bt_lYKDg.js">
+    <link rel="modulepreload" crossorigin href="/vr/assets/menuGroups-DBiqm0LO.js">
     <link rel="modulepreload" crossorigin href="/vr/assets/fullscreen-t6LUfsK2.js">
     <link rel="modulepreload" crossorigin href="/vr/assets/graphicsSettings-gG_E8TI9.js">
     <link rel="modulepreload" crossorigin href="/vr/assets/pwa-B_Q1sMnR.js">
     <link rel="modulepreload" crossorigin href="/vr/assets/inputStore-Zj8gW0X0.js">
     <link rel="modulepreload" crossorigin href="/vr/assets/assetVersion-CMKnc4jh.js">
-    <link rel="modulepreload" crossorigin href="/vr/assets/ScreenMessage-B_QlNHlq.js">
     <link rel="modulepreload" crossorigin href="/vr/assets/padNav-Bbz1uo_v.js">
     <link rel="stylesheet" crossorigin href="/vr/assets/ScreenMessage-D36wzR_y.css">
     <link rel="stylesheet" crossorigin href="/vr/assets/padNav-YedBG6t_.css">
-    <link rel="stylesheet" crossorigin href="/vr/assets/main-9js1prms.css">
-    <meta name="bgvr-build" content="f499a49a1f24">
+    <link rel="stylesheet" crossorigin href="/vr/assets/main-CTFm6QcQ.css">
+    <meta name="bgvr-build" content="9413768fbf11">
   </head>
   <body>
     <canvas id="scene"></canvas>
@@ -171,6 +171,9 @@
           die Ansicht (`main.ts`, `paintEnterLabel`).
         -->
         <button type="button" id="enter" class="btn btn--primary btn--play" disabled><span id="enter-label" class="btn__label">Spielen</span><span id="enter-sub" class="btn__sub"></span></button>
+
+        <!-- Abgleich über das eigene Google Drive (`core/deviceSync.ts`), Knopf und Meldung setzt `main.ts`. -->
+        <div id="device-sync"></div>
 
         <!--
           **Alles herunterladen — ohne eigenen Knopf.** Gespielt wird mit
