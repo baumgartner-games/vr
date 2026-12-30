@@ -1,3 +1,4 @@
+// Quelle: https://github.com/baumgartner-software/baumgartner-sync. Nur dort ändern. In den Projekten liegen Kopien, neu holen mit holen.mjs (siehe README).
 // Baumgartner Sync, automatischer Teil: gleicht beim Öffnen, nach Änderungen, beim Zurückkehren und wieder mit Netz ab.
 // Braucht baumgartner-sync.js. Texte und Aussehen (Klasse .bsync) bestimmt die App.
 import { CLIENT_ID, DriveStorage, GoogleLogin, Sync, SyncState } from './baumgartner-sync.js';

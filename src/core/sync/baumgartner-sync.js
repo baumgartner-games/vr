@@ -1,3 +1,4 @@
+// Quelle: https://github.com/baumgartner-software/baumgartner-sync. Nur dort ändern. In den Projekten liegen Kopien, neu holen mit holen.mjs (siehe README).
 // Baumgartner Sync: gleicht kleine Listen über das eigene Google Drive ab. Ein Google Projekt für alle Apps, je App eine eigene Datei.
 // Ohne Abhängigkeiten, läuft auf jeder statischen Webseite. Die Datei liegt im versteckten App Ordner (Recht drive.appdata), an andere Dateien im Drive kommt die App nicht.
 // DriveStorage passt auf CloudKvBackupStorage aus repo-depkit-common-ui (Geonexia, Punktlandung).

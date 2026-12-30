@@ -2058,7 +2058,7 @@ steht, während daneben eine Restzeit steht, ist sonst nicht zu deuten.
 ## Abgleich zwischen Geräten
 
 Gebaute Welten und die Stände von Hexland gleicht die Seite auf Wunsch über das
-eigene Google Drive ab (`core/deviceSync.ts`, Baustein in `core/sync/`, Google
+eigene Google Drive ab (`core/deviceSync.ts`, Baustein in `core/sync/`, Kopie aus dem Repo `baumgartner-sync`, Google
 Projekt `baumgartner-sync`). Kein Server, versteckter App-Ordner. Der Knopf
 steht auf der Startseite, _Abmelden_ unter Menü → Einstellungen → _Alle Geräte_.
 

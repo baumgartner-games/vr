@@ -1,3 +1,4 @@
+// Quelle: https://github.com/baumgartner-software/baumgartner-sync. Nur dort ändern. In den Projekten liegen Kopien, neu holen mit holen.mjs (siehe README).
 import type { DriveStorage, SyncState, SyncValue } from './baumgartner-sync.js';
 export interface SyncTexts { offer: string; login: string; sync: string; off: string; running: string; done: (time: string) => string; expired: (time: string) => string; errors: Record<string, string> }
 export const TEXTS_DE: SyncTexts;
